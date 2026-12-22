@@ -1,3 +1,5 @@
+import { fit } from './canvas.js';
+
 // The depth chart: cumulative resting quantity on each side of the book,
 // the liquidity mountain every trading screen has. Green wall of bids on
 // the left, red wall of asks on the right, and the valley between them is
@@ -18,15 +20,7 @@ export class Depth {
 
   draw(depth, status) {
     const { canvas, ctx } = this;
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    const [w, h] = fit(canvas, ctx);
 
     const levels = depth.length / 4;
     const bids = [];

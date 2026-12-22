@@ -7,11 +7,13 @@
 //! the move is over. Everything is driven by one seeded PCG32, so a run is
 //! exactly reproducible from its seed.
 
+mod detector;
 mod makers;
 mod rng;
 
 use std::collections::VecDeque;
 
+pub use detector::{Detector, FEATURES};
 pub use makers::{Brain, Maker};
 pub use rng::Pcg32;
 
@@ -72,6 +74,7 @@ pub struct Sample {
     pub mid: f64,
     pub fair: f64,
     pub informed: bool,
+    pub alarm: f64,
 }
 
 /// What agents get to see at the start of a tick. Everyone sees the same
@@ -89,6 +92,9 @@ pub struct View {
     pub ewma_vol: f64,
     /// Very slow EWMA of the same thing: the "normal" vol to compare against.
     pub ewma_vol_slow: f64,
+    /// The detector's estimate that an informed trader is active. Built only
+    /// from things in this struct and on the tape.
+    pub informed_prob: f64,
 }
 
 struct Episode {
@@ -98,7 +104,12 @@ struct Episode {
 
 pub struct Sim {
     pub book: Book,
-    rng: Pcg32,
+    seed: u64,
+    /// Drives fair value and informed episodes, and nothing else. What the
+    /// traders do must never reach it, or one click would rewrite the future
+    /// and the same seed would stop being the same market. The crowd gets a
+    /// fresh generator every tick for the same reason.
+    world: Pcg32,
     pub tick: u64,
     pub fair: f64,
     pub mid: f64,
@@ -120,6 +131,9 @@ pub struct Sim {
     ewma_vol: f64,
     ewma_vol_slow: f64,
     pending_flow: f64,
+    bought: f64,
+    sold: f64,
+    detector: Detector,
     prev_mid: f64,
     /// Market condition dials, both 1.0 by default. Scales the calm random
     /// walk and how often informed episodes start. Everything was tuned at
@@ -130,16 +144,25 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(seed: u64) -> Sim {
+        Sim::with_brains(seed, [Brain::Fixed, Brain::Skew, Brain::Wary])
+    }
+
+    /// The same market with different brains in the three maker seats. Since
+    /// nothing a trader does reaches the hidden price, two casts on one seed
+    /// face the same news, which makes the comparison a paired one.
+    pub fn with_brains(seed: u64, brains: [Brain; 3]) -> Sim {
+        let [a, b, c] = brains;
         let mut sim = Sim {
             book: Book::new(),
-            rng: Pcg32::new(seed),
+            seed,
+            world: Pcg32::new(seed),
             tick: 0,
             fair: START_FAIR,
             mid: START_FAIR,
             makers: vec![
-                Maker::new(MAKER_FIXED, Brain::Fixed),
-                Maker::new(MAKER_SKEW, Brain::Skew),
-                Maker::new(MAKER_WARY, Brain::Wary),
+                Maker::new(MAKER_FIXED, a),
+                Maker::new(MAKER_SKEW, b),
+                Maker::new(MAKER_WARY, c),
             ],
             accounts: vec![Account::default(); BOT as usize + 1],
             episode: None,
@@ -158,6 +181,9 @@ impl Sim {
             ewma_vol: 0.0,
             ewma_vol_slow: 0.3,
             pending_flow: 0.0,
+            bought: 0.0,
+            sold: 0.0,
+            detector: Detector::new(),
             prev_mid: START_FAIR,
             vol_mult: 1.0,
             episode_mult: 1.0,
@@ -173,15 +199,16 @@ impl Sim {
 
     /// Open with some resting depth so the first tick isn't a ghost town.
     fn seed_book(&mut self) {
+        let mut rng = Pcg32::at(self.seed, 0);
         for i in 0..30u32 {
-            let owner = NOISE_FIRST + self.rng.below(NOISE_COUNT as u32) as Owner;
-            let qty = 2 + self.rng.below(12);
-            let off = 1 + i / 3 + self.rng.below(3);
+            let owner = NOISE_FIRST + rng.below(NOISE_COUNT as u32) as Owner;
+            let qty = 2 + rng.below(12);
+            let off = 1 + i / 3 + rng.below(3);
             self.book
                 .limit(Side::Buy, (START_FAIR as u32) - off, qty, owner);
-            let owner = NOISE_FIRST + self.rng.below(NOISE_COUNT as u32) as Owner;
-            let qty = 2 + self.rng.below(12);
-            let off = 1 + i / 3 + self.rng.below(3);
+            let owner = NOISE_FIRST + rng.below(NOISE_COUNT as u32) as Owner;
+            let qty = 2 + rng.below(12);
+            let off = 1 + i / 3 + rng.below(3);
             self.book
                 .limit(Side::Sell, (START_FAIR as u32) + off, qty, owner);
         }
@@ -202,18 +229,19 @@ impl Sim {
         }
         if self.episode.is_none()
             && self.tick > self.episode_cooldown
-            && self.rng.chance(EPISODE_CHANCE * self.episode_mult)
+            && self.world.chance(EPISODE_CHANCE * self.episode_mult)
         {
-            let sign = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+            let sign = if self.world.chance(0.5) { 1.0 } else { -1.0 };
             self.episode = Some(Episode {
-                until: self.tick + 150 + self.rng.below(250) as u64,
-                drift: sign * (0.05 + 0.07 * self.rng.unit()),
+                until: self.tick + 150 + self.world.below(250) as u64,
+                drift: sign * (0.05 + 0.07 * self.world.unit()),
             });
             self.episodes_seen += 1;
         }
         let drift = self.episode.as_ref().map_or(0.0, |e| e.drift);
-        self.fair +=
-            CALM_SIGMA * self.vol_mult * self.rng.gauss() + drift + (START_FAIR - self.fair) * 2e-5;
+        self.fair += CALM_SIGMA * self.vol_mult * self.world.gauss()
+            + drift
+            + (START_FAIR - self.fair) * 2e-5;
         self.fair = self.fair.max(100.0);
 
         if self.halted() {
@@ -229,11 +257,13 @@ impl Sim {
                 mid: self.mid,
                 fair: self.fair,
                 informed: self.episode.is_some(),
+                alarm: self.detector.prob(),
             });
             return;
         }
 
         let makers_on = self.tick >= self.makers_back_at;
+        let rng = &mut Pcg32::at(self.seed, self.tick);
         let view = self.view();
 
         // Makers first, in rotating order so nobody always has queue
@@ -243,7 +273,6 @@ impl Sim {
             book,
             makers,
             accounts,
-            rng,
             noise_orders,
             episode,
             fair,
@@ -312,6 +341,9 @@ impl Sim {
         self.ewma_vol_slow = 0.999 * self.ewma_vol_slow + 0.001 * ret.abs();
         self.ewma_flow = 0.97 * self.ewma_flow + 0.03 * self.pending_flow;
         self.pending_flow = 0.0;
+        self.detector.observe(self.bought, self.sold, self.mid);
+        self.bought = 0.0;
+        self.sold = 0.0;
 
         self.user_orders.retain(|id| self.book.is_live(*id));
         self.bot_orders.retain(|id| self.book.is_live(*id));
@@ -320,6 +352,7 @@ impl Sim {
             mid: self.mid,
             fair: self.fair,
             informed: self.episode.is_some(),
+            alarm: self.detector.prob(),
         });
 
         // Circuit breaker: compare the mid to where it stood a window ago.
@@ -362,6 +395,7 @@ impl Sim {
             ewma_flow: self.ewma_flow,
             ewma_vol: self.ewma_vol,
             ewma_vol_slow: self.ewma_vol_slow,
+            informed_prob: self.detector.prob(),
         }
     }
 
@@ -380,10 +414,17 @@ impl Sim {
             self.accounts[seller as usize].cash += notional;
             self.accounts[seller as usize].inventory -= f.qty as i64;
             self.accounts[seller as usize].volume += f.qty as u64;
-            self.pending_flow += match f.taker_side {
-                Side::Buy => f.qty as f64,
-                Side::Sell => -(f.qty as f64),
-            };
+            let lots = f.qty as f64;
+            match f.taker_side {
+                Side::Buy => {
+                    self.pending_flow += lots;
+                    self.bought += lots;
+                }
+                Side::Sell => {
+                    self.pending_flow -= lots;
+                    self.sold += lots;
+                }
+            }
             self.tape.push(Trade {
                 tick: self.tick,
                 price: f.price,
@@ -414,6 +455,15 @@ impl Sim {
     /// Mark-to-mid P&L in tick units.
     pub fn pnl(&self, a: &Account) -> f64 {
         a.cash as f64 + a.inventory as f64 * self.mid
+    }
+
+    /// What the detector thinks. `informed_active` below is the truth.
+    pub fn informed_prob(&self) -> f64 {
+        self.detector.prob()
+    }
+
+    pub fn detector_features(&self) -> [f64; FEATURES] {
+        self.detector.features()
     }
 
     pub fn informed_active(&self) -> bool {
@@ -583,6 +633,31 @@ mod tests {
         assert_eq!(ta.len(), tb.len());
         for (x, y) in ta.iter().zip(&tb) {
             assert_eq!((x.tick, x.price, x.qty), (y.tick, y.price, y.qty));
+        }
+    }
+
+    #[test]
+    fn trading_never_touches_the_hidden_price() {
+        // Two people on one seed, one of them trading hard. Fair value and
+        // the informed episodes have to match tick for tick regardless.
+        for seed in 1..=20 {
+            let mut quiet = Sim::new(seed);
+            let mut busy = Sim::new(seed);
+            for t in 1..=20_000u64 {
+                quiet.step();
+                busy.step();
+                if t % 50 == 0 {
+                    let side = if (t / 50) % 3 == 0 {
+                        Side::Sell
+                    } else {
+                        Side::Buy
+                    };
+                    busy.user_market(side, 60);
+                }
+                assert_eq!(quiet.fair, busy.fair, "seed {seed} tick {t}");
+                assert_eq!(quiet.episodes_seen, busy.episodes_seen);
+            }
+            assert!(busy.account(USER).volume > 0);
         }
     }
 

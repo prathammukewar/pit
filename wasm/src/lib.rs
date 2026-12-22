@@ -54,7 +54,7 @@ impl PitSim {
     }
 
     /// [tick, bestBid, bestAsk, mid, fair, informedActive,
-    ///  wary quoting (0 = pulled), halted]
+    ///  wary quoting (0 = pulled), halted, detector]
     pub fn status(&self) -> Vec<f64> {
         let bb = self.sim.book.best_bid().map_or(0.0, |p| p as f64);
         let ba = self.sim.book.best_ask().map_or(0.0, |p| p as f64);
@@ -73,6 +73,7 @@ impl PitSim {
             if self.sim.informed_active() { 1.0 } else { 0.0 },
             wary_in,
             if self.sim.halted() { 1.0 } else { 0.0 },
+            self.sim.informed_prob(),
         ]
     }
 
@@ -114,15 +115,16 @@ impl PitSim {
         out
     }
 
-    /// Mid/fair samples since the last call: [tick, mid, fair, informed] each.
+    /// Samples since the last call: [tick, mid, fair, informed, detector] each.
     pub fn series(&mut self) -> Vec<f64> {
         let samples = self.sim.take_series();
-        let mut out = Vec::with_capacity(samples.len() * 4);
+        let mut out = Vec::with_capacity(samples.len() * 5);
         for s in samples {
             out.push(s.tick as f64);
             out.push(s.mid);
             out.push(s.fair);
             out.push(if s.informed { 1.0 } else { 0.0 });
+            out.push(s.alarm);
         }
         out
     }

@@ -18,6 +18,16 @@ impl Pcg32 {
         r
     }
 
+    /// A generator for one step of a seeded process. Nearby (seed, n) pairs
+    /// have to come out unrelated, so they go through a SplitMix64 finalizer
+    /// first instead of straight into the state.
+    pub fn at(seed: u64, n: u64) -> Pcg32 {
+        let mut z = seed.wrapping_add((n + 1).wrapping_mul(0x9e3779b97f4a7c15));
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        Pcg32::new(z ^ (z >> 31))
+    }
+
     pub fn next_u32(&mut self) -> u32 {
         let old = self.state;
         self.state = old.wrapping_mul(6364136223846793005).wrapping_add(self.inc);

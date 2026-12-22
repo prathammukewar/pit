@@ -1,15 +1,12 @@
 // The bot lab: visitors write a strategy in the page, and it trades on the
-// same book as everyone else through its own desk. The code runs with
-// new Function, which is fine here: it is the visitor's own browser, and the
-// worst they can do is lose pretend money faster.
+// same book as everyone else through its own desk. This file is the editor,
+// the buttons, and the reports. The code itself runs in sandbox.js.
 
-import { PitSim } from '../pkg/pit_wasm.js';
+import { ACTION_CAP, QTY_CAP, SEASON_TICKS } from './bot.js';
 import { money } from './fmt.js';
+import { Runner, runAll } from './sandbox.js';
 
 const $ = (id) => document.getElementById(id);
-
-const ACTION_CAP = 6; // per tick; a bot that needs more is a bug, not a desk
-const QTY_CAP = 200;
 
 export const PRESETS = {
   template: `// your bot runs once per simulation tick.
@@ -17,6 +14,8 @@ export const PRESETS = {
 // view: { tick, bid, ask, mid, last, position, cash, pnl,
 //         orders: [{id, side, price, qty}],   your open orders
 //         trades: [{price, qty, side}],       prints from this tick
+//         alarm,      0 to 1: how sure the detector is that somebody
+//                     knows something. it only reads the tape
 //         depth: { bids: [{price, qty}], asks: [...] } }  top 5 levels
 // api:  { limit(side, price, qty), market(side, qty), cancel(id) }
 //       side is 'buy' or 'sell', prices are integer ticks (cents)
@@ -27,6 +26,7 @@ export const PRESETS = {
 // rejected (they return 0). the latency dial makes your view stale
 // by that many ticks; the rust desks all run at zero.
 // "run a season" backtests this exact code. "share bot" makes a link.
+// a bot can't reach the page, your files, or the internet.
 
 // example: do nothing, profitably
 `,
@@ -83,10 +83,6 @@ else if (Math.abs(state.flow) < 2 && view.position !== 0) {
 `,
 };
 
-function compile(code) {
-  return new Function('view', 'api', 'state', `"use strict";\n${code}`);
-}
-
 // Bot code travels in the URL as base64url, after the seed and a pipe.
 function encodeCode(code) {
   return btoa(unescape(encodeURIComponent(code)))
@@ -100,14 +96,22 @@ function decodeCode(text) {
   return decodeURIComponent(escape(atob(b64)));
 }
 
+// How long a bot may go quiet before it counts as stuck, in milliseconds.
+const LIVE_PATIENCE = 2_000;
+const SEASON_PATIENCE = 10_000;
+
+const ORDERS = ['bot_limit', 'bot_market', 'bot_cancel'];
+
 export class BotLab {
-  constructor(getSim, notify) {
-    this.getSim = getSim;
-    this.notify = notify;
-    this.fn = null;
-    this.state = {};
+  // hooks: { market(), notify(text) }, where market() is a copy of the live
+  // market for the sandbox to start from.
+  constructor(hooks) {
+    this.hooks = hooks;
+    this.runner = null;
     this.running = false;
-    this.lag = { n: 0, buf: [] };
+    this.synced = false;
+    this.fresh = true;
+    this.acts = [];
 
     let saved = null;
     try {
@@ -115,28 +119,47 @@ export class BotLab {
     } catch {
       // no storage, no saved bot
     }
-    $('bot-code').value = saved || PRESETS.template;
+    const editor = $('bot-code');
+    editor.value = saved || PRESETS.template;
 
-    // A bot that arrived by link wins over the saved one.
+    // A bot that arrived by link wins over the saved one, but it doesn't
+    // overwrite it unless the visitor starts editing.
     const linked = location.hash.slice(1).split('|')[1];
     if (linked) {
       try {
-        $('bot-code').value = decodeCode(linked);
-        this.status('a bot arrived with this link. read it before you hire it.', 'ok');
+        editor.value = decodeCode(linked);
+        this.status("a bot arrived with this link. it can't reach your files or the internet, but read it before you hire it.", 'ok');
       } catch {
         this.status('the link carried a bot, but it did not decode', 'err');
       }
     }
 
-    $('bot-preset').addEventListener('change', () => {
-      const p = PRESETS[$('bot-preset').value];
-      if (p) {
-        $('bot-code').value = p;
-        this.status('preset loaded, hit hire when ready');
-      }
+    let timer = 0;
+    editor.addEventListener('input', () => {
+      // Once it's edited it isn't the preset any more, and the menu saying so
+      // means the original can be picked again.
+      const preset = $('bot-preset');
+      if (editor.value !== PRESETS[preset.value]) preset.value = '';
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          localStorage.setItem('pit-bot-code', editor.value);
+        } catch {
+          // fine, it just won't survive a reload
+        }
+      }, 400);
     });
-    $('bot-latency').addEventListener('change', () => {
-      this.lag = { n: Number($('bot-latency').value), buf: [] };
+
+    $('bot-preset').addEventListener('change', () => {
+      const text = PRESETS[$('bot-preset').value];
+      if (!text) return;
+      // Typed in rather than assigned, so undo brings back what was there.
+      editor.focus();
+      editor.select();
+      if (!document.execCommand('insertText', false, text)) editor.value = text;
+      editor.setSelectionRange(0, 0);
+      editor.scrollTop = 0;
+      this.status('preset loaded, hit hire when ready');
     });
     $('bot-run').addEventListener('click', () => {
       if (this.running) this.fire('fired. the desk is dark.');
@@ -144,10 +167,13 @@ export class BotLab {
     });
     $('bot-share').addEventListener('click', () => {
       const seed = location.hash.slice(1).split('|')[0] || '';
-      const url = `${location.origin}${location.pathname}#${seed}|${encodeCode($('bot-code').value)}`;
-      navigator.clipboard.writeText(url).then(
-        () => this.notify('bot link copied. whoever opens it gets your exact code and seed.'),
-        () => this.notify('could not reach the clipboard; the link is in the address bar after you hire'),
+      const hash = `#${seed}|${encodeCode(editor.value)}`;
+      navigator.clipboard.writeText(`${location.origin}${location.pathname}${hash}`).then(
+        () => hooks.notify('bot link copied. whoever opens it gets your exact code and seed.'),
+        () => {
+          history.replaceState(null, '', hash);
+          hooks.notify('the clipboard is blocked, so the link is in your address bar instead.');
+        },
       );
     });
   }
@@ -162,208 +188,107 @@ export class BotLab {
     el.className = cls;
   }
 
-  hire() {
-    const code = $('bot-code').value;
+  async hire() {
+    const button = $('bot-run');
+    button.disabled = true;
     try {
-      this.fn = compile(code);
+      const runner = await Runner.start();
+      try {
+        await runner.call('hire', { code: $('bot-code').value }, { patience: LIVE_PATIENCE });
+      } catch (e) {
+        runner.stop();
+        this.status(`won't compile: ${e.message}`, 'err');
+        return;
+      }
+      this.runner = runner;
+      this.running = true;
+      this.synced = false;
+      this.fresh = true;
+      button.textContent = 'fire bot';
+      const lag = this.latency();
+      this.status(lag ? `on the floor, ${lag} ticks behind the market` : 'on the floor', 'ok');
+      this.hooks.notify('your bot is on the floor. watch its row in the desks table.');
     } catch (e) {
-      this.status(`won't compile: ${e.message}`, 'err');
-      return;
+      this.status(`${e.message}. bots need a browser from the last few years.`, 'err');
+    } finally {
+      button.disabled = false;
     }
-    try {
-      localStorage.setItem('pit-bot-code', code);
-    } catch {
-      // fine, it just won't survive a reload
-    }
-    this.state = {};
-    this.lag = { n: this.latency(), buf: [] };
-    this.running = true;
-    $('bot-run').textContent = 'fire bot';
-    this.status(
-      this.lag.n ? `on the floor, ${this.lag.n} ticks behind the market` : 'on the floor',
-      'ok',
-    );
-    this.notify('your bot is on the floor. watch its row in the desks table.');
   }
 
-  fire(message) {
+  fire(message, cls) {
     this.running = false;
+    this.runner?.stop();
+    this.runner = null;
     $('bot-run').textContent = 'hire bot';
-    if (message) this.status(message);
-    const sim = this.getSim();
-    if (!sim) return;
-    const orders = sim.bot_orders();
-    for (let i = 0; i < orders.length; i += 4) sim.bot_cancel(orders[i]);
+    if (message) this.status(message, cls);
+    this.hooks.fired();
   }
 
-  onRestart() {
-    // A new sim means the bot's orders and position are gone; its brain and
-    // employment status carry over.
-    this.state = {};
-    this.lag.buf = [];
+  // The bot's copy of the market is out of date and has to be taken again.
+  // A new market also means a new bot: its orders and position are gone, so
+  // its memory goes too.
+  desync(newMarket) {
+    this.synced = false;
+    this.acts.length = 0;
+    if (newMarket) this.fresh = true;
   }
 
-  /// Called once per simulation tick with that tick's raw trade array.
-  tick(rawTrades, lastPx) {
-    if (!this.running || !this.fn) return;
-    const err = runBotTick(this.getSim(), this.fn, this.state, rawTrades, lastPx, this.lag);
-    if (err) {
-      this.fire();
-      this.status(`crashed and got fired: ${err}`, 'err');
-      this.notify('your bot threw an exception and was escorted out');
+  /// The visitor did something to the live market; the bot's copy needs to
+  /// hear about it before the next tick.
+  saw(name, args) {
+    if (this.running && this.synced) this.acts.push([name, ...args]);
+  }
+
+  /// What the bot wants to do on each of the next `n` ticks. Resolves to a
+  /// list of order lists, or null if the bot just lost its job.
+  async plan(n) {
+    const msg = { n, latency: this.latency(), acts: this.acts.splice(0), fresh: this.fresh };
+    const transfer = [];
+    if (!this.synced) {
+      msg.market = this.hooks.market();
+      transfer.push(msg.market.memory);
+      this.synced = true;
     }
+    this.fresh = false;
+    const runner = this.runner;
+    let reply;
+    try {
+      reply = await runner.call('advance', msg, { patience: LIVE_PATIENCE, transfer });
+    } catch (e) {
+      if (runner === this.runner) {
+        this.fire(`fired: ${e.message}`, 'err');
+        this.hooks.notify('your bot stopped answering and was escorted out');
+      }
+      return null;
+    }
+    if (runner !== this.runner) return null;
+    return { ticks: checkOrders(reply.ticks, n), crash: reply.crash, tick: reply.tick, mid: reply.mid };
+  }
+
+  crashed(why) {
+    this.fire(`crashed and got fired: ${why}`, 'err');
+    this.hooks.notify('your bot threw an exception and was escorted out');
   }
 }
 
-function buildView(sim, rawTrades, lastPx) {
-  const st = sim.status();
-  const acct = sim.accounts();
-  const rawOrders = sim.bot_orders();
-  const rawDepth = sim.depth(5);
-
-  const orders = [];
-  for (let i = 0; i < rawOrders.length; i += 4) {
-    orders.push({
-      id: rawOrders[i],
-      side: rawOrders[i + 1] === 1 ? 'buy' : 'sell',
-      price: rawOrders[i + 2],
-      qty: rawOrders[i + 3],
-    });
-  }
-  const trades = [];
-  for (let i = 0; i < rawTrades.length; i += 6) {
-    trades.push({
-      price: rawTrades[i + 1],
-      qty: rawTrades[i + 2],
-      side: rawTrades[i + 3] === 1 ? 'buy' : 'sell',
-    });
-  }
-  const depth = { bids: [], asks: [] };
-  const levels = rawDepth.length / 4;
-  for (let i = 0; i < levels; i++) {
-    if (rawDepth[i * 2] > 0) {
-      depth.bids.push({ price: rawDepth[i * 2], qty: rawDepth[i * 2 + 1] });
-    }
-    if (rawDepth[(levels + i) * 2] > 0) {
-      depth.asks.push({ price: rawDepth[(levels + i) * 2], qty: rawDepth[(levels + i) * 2 + 1] });
-    }
-  }
-  // The bot's account sits at slot 1 of the accounts array.
-  return Object.freeze({
-    tick: st[0],
-    bid: st[1],
-    ask: st[2],
-    mid: st[3],
-    last: lastPx,
-    cash: acct[4],
-    position: acct[5],
-    pnl: acct[7],
-    orders,
-    trades,
-    depth,
+// The sandbox is on the other side of a trust boundary, so its answers are
+// checked like any other input before they touch the live market.
+function checkOrders(ticks, n) {
+  const num = (v) => Number.isSafeInteger(v) && v >= 0;
+  const ok = (o) =>
+    Array.isArray(o) &&
+    ORDERS.includes(o[0]) &&
+    o.slice(1).every((v) => typeof v === 'boolean' || num(v));
+  return Array.from({ length: n }, (_, i) => {
+    const sent = Array.isArray(ticks?.[i]) ? ticks[i] : [];
+    return sent.filter(ok).slice(0, ACTION_CAP);
   });
-}
-
-/// One tick of any bot against any sim. With latency, the bot is handed the
-/// view from `lag.n` ticks ago while its orders still land on the book as it
-/// is now, which is roughly what being slow feels like. Returns an error
-/// message on an uncaught exception, null otherwise. Shared by the live
-/// floor and the backtester so the two can never drift apart.
-export function runBotTick(sim, fn, state, rawTrades, lastPx, lag) {
-  const fresh = buildView(sim, rawTrades, lastPx);
-  let view = fresh;
-  if (lag.n > 0) {
-    lag.buf.push(fresh);
-    if (lag.buf.length > lag.n + 1) lag.buf.shift();
-    if (lag.buf.length <= lag.n) return null; // still waiting for the wire
-    view = lag.buf[0];
-  }
-
-  let actions = 0;
-  const spend = () => {
-    actions++;
-    return actions <= ACTION_CAP;
-  };
-  const qtyOk = (q) => Number.isFinite(q) && Math.round(q) >= 1;
-  const api = {
-    limit: (side, px, qty) => {
-      const p = Math.round(px);
-      if (!spend() || !qtyOk(qty) || !Number.isFinite(p) || p < 1) return 0;
-      return sim.bot_limit(side === 'buy', p, Math.min(Math.round(qty), QTY_CAP));
-    },
-    market: (side, qty) => {
-      if (!spend() || !qtyOk(qty)) return 0;
-      return sim.bot_market(side === 'buy', Math.min(Math.round(qty), QTY_CAP));
-    },
-    cancel: (id) => {
-      if (!spend()) return false;
-      return sim.bot_cancel(id);
-    },
-  };
-
-  try {
-    fn(view, api, state);
-    return null;
-  } catch (e) {
-    return e.message || String(e);
-  }
 }
 
 // ---- the backtester -------------------------------------------------------
 
-const SEASON_TICKS = 100_000;
-const CHUNK = 2_500;
 const LADDER = [0, 2, 5, 10, 25];
 const SWEEP = 8;
-
-const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
-
-/// One headless season: a fresh market from `seed`, the bot (or nobody, when
-/// fn is null) on the bot desk, run as fast as the engine goes but yielding
-/// to the browser every chunk so the live market keeps animating.
-async function simulate({ seed, fn, latency, conditions, onProgress }) {
-  const bt = new PitSim(seed);
-  bt.set_conditions(conditions.vol, conditions.informed);
-  const state = {};
-  const lag = { n: latency, buf: [] };
-  const botEq = [];
-  const waryEq = [];
-  let lastPx = 0;
-  let episodes = 0;
-  let halts = 0;
-  let wasEpisode = false;
-  let wasHalted = false;
-  let crash = null;
-  let done = 0;
-
-  while (done < SEASON_TICKS && !crash) {
-    const end = Math.min(done + CHUNK, SEASON_TICKS);
-    for (; done < end && !crash; done++) {
-      bt.step(1);
-      const t = bt.trades();
-      if (t.length) lastPx = t[t.length - 5];
-      if (fn) {
-        const err = runBotTick(bt, fn, state, t, lastPx, lag);
-        if (err) crash = { tick: done, message: err };
-      }
-      const st = bt.status();
-      if (st[5] === 1 && !wasEpisode) episodes++;
-      wasEpisode = st[5] === 1;
-      if (st[7] === 1 && !wasHalted) halts++;
-      wasHalted = st[7] === 1;
-      if (done % 50 === 0) {
-        const a = bt.accounts();
-        botEq.push(a[7]);
-        waryEq.push(a[23]);
-      }
-    }
-    onProgress?.(done / SEASON_TICKS);
-    await nextFrame();
-  }
-  const accounts = Array.from(bt.accounts());
-  bt.free();
-  return { seed, latency, accounts, botEq, waryEq, episodes, halts, crash };
-}
 
 function drawdown(series) {
   let peak = -Infinity;
@@ -398,103 +323,56 @@ export class Season {
     $('bot-sweep').addEventListener('click', () => this.sweep());
   }
 
-  compileOrExplain() {
-    try {
-      return compile($('bot-code').value);
-    } catch (e) {
-      $('bot-status').textContent = `won't compile: ${e.message}`;
-      $('bot-status').className = 'err';
-      return null;
-    }
+  setBusy(busy) {
+    this.busy = busy;
+    for (const id of ['bot-season', 'bot-ladder', 'bot-sweep']) $(id).disabled = busy;
   }
 
-  // Runs `work` with the busy flag held and the button showing progress.
-  async guard(button, work) {
+  // Runs the jobs with the busy flag held and the button showing progress.
+  async run(button, jobs, report) {
     if (this.busy) return;
-    const fn = this.compileOrExplain();
-    if (!fn) return;
-    this.busy = true;
+    this.setBusy(true);
     const label = button.textContent;
     $('season-report').hidden = true;
+    const code = $('bot-code').value;
+    const conditions = this.getConditions();
     const started = performance.now();
     try {
-      await work(fn, (text) => {
-        button.textContent = text;
-      });
+      const runs = await runAll(
+        jobs.map((job) => ({ code, conditions, latency: this.getLatency(), ...job })),
+        SEASON_PATIENCE,
+        (p) => (button.textContent = `simulating... ${Math.round(p * 100)}%`),
+      );
+      report(runs, (performance.now() - started) / 1000);
+    } catch (e) {
+      const p = para(`the season never finished: ${e.message}`);
+      p.className = 'err';
+      this.open().append(p);
     } finally {
       button.textContent = label;
-      this.busy = false;
+      this.setBusy(false);
     }
-    return (performance.now() - started) / 1000;
   }
 
-  async single() {
-    const button = $('bot-season');
-    let withBot;
-    let alone;
-    const elapsed = await this.guard(button, async (fn, progress) => {
-      const seed = this.getSeed();
-      const conditions = this.getConditions();
-      withBot = await simulate({
-        seed,
-        fn,
-        latency: this.getLatency(),
-        conditions,
-        onProgress: (p) => progress(`simulating... ${Math.round(p * 50)}%`),
-      });
-      if (withBot.crash) return;
-      alone = await simulate({
-        seed,
-        fn: null,
-        latency: 0,
-        conditions,
-        onProgress: (p) => progress(`counterfactual... ${50 + Math.round(p * 50)}%`),
-      });
-    });
-    if (!withBot) return;
-    this.reportSingle(withBot, alone, elapsed);
+  single() {
+    const seed = this.getSeed();
+    // The second run is the same market with nobody on the bot desk.
+    const jobs = [{ seed }, { seed, code: null, latency: 0 }];
+    this.run($('bot-season'), jobs, ([mine, alone], secs) => this.reportSingle(mine, alone, secs));
   }
 
-  async ladder() {
-    const runs = [];
-    const elapsed = await this.guard($('bot-ladder'), async (fn, progress) => {
-      const seed = this.getSeed();
-      const conditions = this.getConditions();
-      for (let i = 0; i < LADDER.length; i++) {
-        const r = await simulate({
-          seed,
-          fn,
-          latency: LADDER[i],
-          conditions,
-          onProgress: (p) => progress(`lag ${LADDER[i]}... ${Math.round(((i + p) / LADDER.length) * 100)}%`),
-        });
-        runs.push(r);
-        if (r.crash) break;
-      }
-    });
-    if (runs.length) this.reportLadder(runs, elapsed);
+  ladder() {
+    const seed = this.getSeed();
+    const jobs = LADDER.map((latency) => ({ seed, latency }));
+    this.run($('bot-ladder'), jobs, (runs, secs) => this.reportLadder(runs, secs));
   }
 
-  async sweep() {
-    const runs = [];
-    const elapsed = await this.guard($('bot-sweep'), async (fn, progress) => {
-      const base = this.getSeed();
-      const conditions = this.getConditions();
-      const latency = this.getLatency();
-      for (let i = 0; i < SWEEP; i++) {
-        const seed = (base + i * 7919) % 100_000_000 || 1;
-        const r = await simulate({
-          seed,
-          fn,
-          latency,
-          conditions,
-          onProgress: (p) => progress(`seed ${i + 1}/${SWEEP}... ${Math.round(((i + p) / SWEEP) * 100)}%`),
-        });
-        runs.push(r);
-        if (r.crash) break;
-      }
-    });
-    if (runs.length) this.reportSweep(runs, elapsed);
+  sweep() {
+    const base = this.getSeed();
+    const jobs = Array.from({ length: SWEEP }, (_, i) => ({
+      seed: (base + i * 7919) % 100_000_000 || 1,
+    }));
+    this.run($('bot-sweep'), jobs, (runs, secs) => this.reportSweep(runs, secs));
   }
 
   botLink(seed) {
@@ -577,7 +455,7 @@ export class Season {
 
   reportLadder(runs, elapsed) {
     const report = this.open();
-    const last = runs[runs.length - 1];
+    const broken = runs.find((r) => r.crash);
     report.append(
       para(
         `latency ladder on seed ${runs[0].seed}: the same bot at ${LADDER.join(', ')} ticks ` +
@@ -599,7 +477,7 @@ export class Season {
         ];
       });
     report.append(table(['latency', 'your p&l', 'vs mm-wary', 'drawdown', 'sharpe-ish'], rows));
-    if (last.crash) this.crashed(report, last);
+    if (broken) this.crashed(report, broken);
     if (rows.length >= 2) {
       const first = rows[0][5];
       const slow = rows[rows.length - 1][5];

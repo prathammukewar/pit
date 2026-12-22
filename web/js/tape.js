@@ -13,7 +13,9 @@ export class Tape {
 
   push(trades) {
     // Newest at the top. Trades arrive oldest first, so walk backwards.
-    for (let i = trades.length - 6; i >= 0; i -= 6) {
+    // At 32x a frame can bring hundreds, and only the last few will show.
+    const oldest = Math.max(0, trades.length - KEEP * 6);
+    for (let i = trades.length - 6; i >= oldest; i -= 6) {
       const buy = trades[i + 3] === 1;
       const you = trades[i + 4] === 1 || trades[i + 5] === 1;
       const bot = trades[i + 4] === 7 || trades[i + 5] === 7;

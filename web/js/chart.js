@@ -1,9 +1,14 @@
+import { fit } from './canvas.js';
 import { price } from './fmt.js';
 
 const WINDOW = 2600; // ticks of history on screen
+const STRIP = 30; // pixels along the bottom for the detector
+const GUTTER = 54; // and down the left for labels, so no line runs through them
 
 // Rolling price chart on a canvas: mid, fair value, trade prints, and a wash
-// of color over the stretches where the informed trader is active.
+// of color over the stretches where the informed trader is active. Along the
+// bottom runs the detector's opinion, so its hits, its misses, and how late it
+// is can be read straight off the shading above it.
 export class Chart {
   constructor(canvas) {
     this.canvas = canvas;
@@ -34,12 +39,13 @@ export class Chart {
   }
 
   push(series, trades) {
-    for (let i = 0; i < series.length; i += 4) {
+    for (let i = 0; i < series.length; i += 5) {
       this.samples.push({
         tick: series[i],
         mid: series[i + 1],
         fair: series[i + 2],
         ep: series[i + 3] === 1,
+        alarm: series[i + 4],
       });
     }
     for (let i = 0; i < trades.length; i += 6) {
@@ -57,15 +63,8 @@ export class Chart {
 
   draw() {
     const { canvas, ctx } = this;
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    const [w, full] = fit(canvas, ctx);
+    const h = full - STRIP;
     if (this.samples.length < 2) return;
 
     const t0 = this.samples[0].tick;
@@ -73,13 +72,16 @@ export class Chart {
     let lo = Infinity;
     let hi = -Infinity;
     for (const s of this.samples) {
-      lo = Math.min(lo, s.mid, s.fair);
-      hi = Math.max(hi, s.mid, s.fair);
+      lo = Math.min(lo, s.mid);
+      hi = Math.max(hi, s.mid);
+      if (this.hideFair) continue;
+      lo = Math.min(lo, s.fair);
+      hi = Math.max(hi, s.fair);
     }
     const pad = Math.max(3, (hi - lo) * 0.08);
     lo -= pad;
     hi += pad;
-    const x = (t) => ((t - t0) / (t1 - t0)) * w;
+    const x = (t) => GUTTER + ((t - t0) / (t1 - t0)) * (w - GUTTER);
     const y = (p) => h - ((p - lo) / (hi - lo)) * h;
 
     // Episode shading first, underneath everything.
@@ -88,11 +90,11 @@ export class Chart {
     for (const s of this.samples) {
       if (s.ep && start === null) start = s.tick;
       if (!s.ep && start !== null) {
-        ctx.fillRect(x(start), 0, x(s.tick) - x(start), h);
+        ctx.fillRect(x(start), 0, x(s.tick) - x(start), full);
         start = null;
       }
     }
-    if (start !== null) ctx.fillRect(x(start), 0, x(t1) - x(start), h);
+    if (start !== null) ctx.fillRect(x(start), 0, x(t1) - x(start), full);
 
     // A few horizontal gridlines with price labels.
     ctx.strokeStyle = this.color.grid;
@@ -102,13 +104,14 @@ export class Chart {
     const step = niceStep(hi - lo);
     for (let p = Math.ceil(lo / step) * step; p < hi; p += step) {
       ctx.beginPath();
-      ctx.moveTo(0, y(p));
+      ctx.moveTo(GUTTER, y(p));
       ctx.lineTo(w, y(p));
       ctx.stroke();
-      ctx.fillText(price(p), 4, Math.max(y(p) - 3, 10));
+      if (y(p) > 5 && y(p) < h - 5) ctx.fillText(price(p), 0, y(p) + 3);
     }
 
-    line(ctx, this.samples, x, y, (s) => s.fair, this.color.fair, [4, 4]);
+    this.drawAlarm(x, w, full);
+    if (!this.hideFair) line(ctx, this.samples, x, y, (s) => s.fair, this.color.fair, [4, 4]);
     line(ctx, this.samples, x, y, (s) => s.mid, this.color.mid, []);
 
     // Buys point up, sells point down, so the side reads even without the
@@ -134,6 +137,31 @@ export class Chart {
       }
       ctx.fill();
     }
+  }
+
+  drawAlarm(x, w, bottom) {
+    const { ctx, samples } = this;
+    const top = bottom - STRIP + 8;
+    const y = (p) => bottom - p * (bottom - top);
+    ctx.strokeStyle = this.color.grid;
+    ctx.beginPath();
+    ctx.moveTo(GUTTER, top - 4);
+    ctx.lineTo(w, top - 4);
+    ctx.stroke();
+
+    ctx.fillStyle = this.color.muted;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(x(samples[0].tick), bottom);
+    for (const s of samples) ctx.lineTo(x(s.tick), y(s.alarm));
+    ctx.lineTo(x(samples[samples.length - 1].tick), bottom);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    const now = Math.round(100 * samples[samples.length - 1].alarm);
+    ctx.fillStyle = this.color.mid;
+    ctx.fillText('detector', 0, top + 8);
+    ctx.fillText(`${now}%`, 0, top + 20);
   }
 }
 

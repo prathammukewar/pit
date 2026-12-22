@@ -59,7 +59,7 @@
 
 body {
   margin: 0 auto;
-  padding: 18px 20px 36px;
+  padding: 16px 20px 36px;
   max-width: 1280px;
   background: var(--bg);
   color: var(--text);
@@ -79,9 +79,9 @@ header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 h1 {
@@ -93,11 +93,26 @@ h1 {
 
 .tagline { margin: 4px 0 0; color: var(--muted); max-width: 44rem; }
 
-.controls {
+.controls, .controls .group {
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+.controls { gap: 8px 20px; }
+.controls .quiet { border-color: transparent; background: none; color: var(--muted); padding-inline: 6px; }
+.controls .quiet:hover { color: var(--text); }
+
+/* Amber means you, everywhere: your fills on the chart, your row in the
+   table, your orders in the book, your desk, your round. */
+.mine-mark::before, #desks .you-row td:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  background: var(--you);
+  vertical-align: 0.1em;
 }
 
 .controls label, .bot-controls label, .entry label { color: var(--muted); }
@@ -137,8 +152,6 @@ button.help {
   font-size: 0.8rem;
   line-height: 1;
   color: var(--muted);
-  text-transform: none;
-  letter-spacing: 0;
   vertical-align: middle;
 }
 button.help:hover { color: var(--you); border-color: var(--you); }
@@ -180,11 +193,9 @@ main {
 
 .panel h2 {
   margin: 0 0 10px;
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  color: var(--text);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -193,7 +204,9 @@ main {
 }
 .panel h2 > span:first-child { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.hint { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 0.85rem; }
+.panel h2 > span.mine-mark:first-child { gap: 0; }
+
+.hint { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
 
 .center-panel, .side-panel {
   display: flex;
@@ -204,7 +217,7 @@ main {
 
 /* settings */
 
-.settings { margin-bottom: 14px; }
+.settings { margin-bottom: 12px; }
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -213,6 +226,7 @@ main {
 .setting {
   display: grid;
   grid-template-columns: 7.5em auto;
+  align-content: start;
   gap: 2px 10px;
   align-items: center;
 }
@@ -269,21 +283,22 @@ main {
 
 .chart-panel canvas {
   width: 100%;
-  height: 260px;
+  height: 288px;
   display: block;
 }
 .chart-panel canvas[hidden] { display: none; }
 
 h2 button.mini {
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
   padding: 1px 8px;
 }
 
-.legend { font-weight: 400; text-transform: none; letter-spacing: 0; display: flex; gap: 10px; align-items: center; font-size: 0.85rem; }
-.swatch { display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: middle; }
+.legend { font-weight: 400; color: var(--muted); display: flex; gap: 14px; align-items: center; font-size: 0.85rem; }
+/* On a row of its own: sharing one, it jumped every time a pill turned up. */
+.chart-panel .legend { flex-basis: 100%; min-height: 1.5em; }
+.legend[hidden] { display: flex; visibility: hidden; } /* keeps its row, so the chart stays put */
+.swatch { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
 .swatch.mid { background: var(--text); }
 .swatch.fair { background: var(--fair); }
 .swatch.episode { background: var(--episode); height: 10px; border: 1px solid var(--red-dim); }
@@ -293,6 +308,7 @@ h2 button.mini {
 #desks { width: 100%; border-collapse: collapse; }
 #desks th, #desks td { padding: 4px 8px; text-align: right; }
 #desks th:first-child, #desks td:first-child { text-align: left; }
+#desks th:last-child { width: 76px; } /* room for the badge, so nothing shifts */
 #desks th { color: var(--muted); font-weight: 400; border-bottom: 1px solid var(--panel-edge); font-family: var(--sans); }
 #desks td:first-child { cursor: help; text-decoration: underline dotted var(--panel-edge); text-underline-offset: 3px; }
 #desks .pos { color: var(--muted); }
@@ -313,13 +329,11 @@ h2 button.mini {
 #quote-line {
   color: var(--muted);
   font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
   font-size: 0.85rem;
 }
 
 #desks td.spark { padding: 4px 4px 0; }
-#desks th.spark { text-align: center; }
+#desks th.spark { padding-right: 4px; }
 #desks .spark canvas {
   display: block;
   margin-left: auto;
@@ -329,6 +343,9 @@ h2 button.mini {
 
 @media (max-width: 480px) {
   #desks .spark { display: none; }
+  #desks th:last-child { width: 62px; }
+  #desks th, #desks td { padding-inline: 4px; }
+  #desks td { white-space: nowrap; }
 }
 
 /* user panel */
@@ -339,7 +356,11 @@ h2 button.mini {
 .user-stats .up { color: var(--green); }
 .user-stats .down { color: var(--red); }
 
-.entry { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+/* Two rows of three, wide enough that no button wraps onto a line of its own. */
+.entry { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.entry label { display: flex; gap: 6px; align-items: center; }
+.entry input { width: 100%; min-width: 0; padding-inline: 6px; }
+.entry button { padding-inline: 4px; }
 
 .orders { display: flex; flex-direction: column; gap: 3px; font-family: var(--mono); }
 .orders .empty { color: var(--muted); font-family: var(--sans); font-size: 0.85rem; }
@@ -358,7 +379,7 @@ h2 button.mini {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 300px;
+  max-height: calc(13 * 1.5em); /* whole rows only */
   overflow: hidden;
 }
 #tape li { display: flex; justify-content: space-between; }
@@ -374,9 +395,8 @@ h2 button.mini {
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--panel-edge);
-  border-left: 3px solid var(--you);
   border-radius: 6px;
-  padding: 8px 11px;
+  padding: 8px 12px;
   font-size: 0.88rem;
   line-height: 1.45;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
@@ -405,14 +425,30 @@ h2 button.mini {
 .toast {
   background: var(--panel);
   border: 1px solid var(--panel-edge);
-  border-left: 3px solid var(--you);
   border-radius: 6px;
-  padding: 7px 13px;
+  padding: 8px 12px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   opacity: 0;
   transition: opacity 0.25s;
 }
 .toast.show { opacity: 1; }
+
+/* the sixty-second round */
+
+#round { margin-bottom: 12px; }
+#round p { margin: 0 0 8px; max-width: 58rem; }
+#round .row { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; }
+#round.live { position: sticky; top: 0; z-index: 9; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+#round .clock { font-family: var(--mono); font-size: 1.35rem; color: var(--you); min-width: 2.6em; }
+#round .k { color: var(--muted); }
+#round .k b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+#round b.up, #round .k b.up { color: var(--green); }
+#round b.down, #round .k b.down { color: var(--red); }
+#round .keys { display: flex; gap: 8px; margin-left: auto; }
+#round .track { height: 3px; margin-top: 8px; background: var(--panel-edge); }
+#round-bar { height: 100%; width: 0; background: var(--you); }
+#round-score { font-family: var(--mono); font-size: 1.35rem; margin-right: 6px; }
+body.in-round #toasts { top: 96px; }
 
 /* tour */
 
@@ -436,8 +472,8 @@ h2 button.mini {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 #tour-overlay .step { color: var(--muted); font-size: 0.78rem; font-family: var(--mono); }
-#tour h3 { margin: 2px 0 6px; font-size: 1.05rem; }
-#tour p { margin: 0 0 12px; }
+#tour-overlay h3 { margin: 2px 0 6px; font-size: 1.05rem; }
+#tour-overlay p { margin: 0 0 12px; }
 #tour-overlay .row { display: flex; gap: 8px; align-items: center; }
 #tour-overlay .next { color: var(--you); border-color: var(--you); }
 #tour-overlay .skip { margin-left: auto; border: none; background: none; color: var(--muted); }
@@ -445,7 +481,7 @@ h2 button.mini {
 
 /* bot lab */
 
-.bot-lab { margin-top: 14px; }
+.bot-lab { margin-top: 12px; }
 .lead { margin: 0 0 10px; color: var(--muted); max-width: 60rem; }
 .bot-controls {
   display: flex;
@@ -481,7 +517,7 @@ h2 button.mini {
   margin-top: 8px;
 }
 
-.about { margin-top: 14px; color: var(--text); }
+.about { margin-top: 12px; color: var(--text); }
 .about summary { cursor: pointer; color: var(--muted); font-weight: 500; }
 .about p { max-width: 62rem; }
 .about a { color: var(--fair); }

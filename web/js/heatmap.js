@@ -1,10 +1,12 @@
+import { fit } from './canvas.js';
+
 // The book heatmap, the view every HFT screenshot has: time runs left to
 // right, price runs top to bottom, and each resting level glows brighter the
 // more size sits on it. Bids in the bid color, asks in the ask color, the
 // mid as a bright thread through the middle, trades as dots on top.
 const COLS = 240;
 const LEVELS = 16;
-const PAD = 12; // ticks of headroom above and below the mid's range
+const PAD = 9; // ticks of headroom above and below the mid's range
 
 export class Heatmap {
   constructor(canvas) {
@@ -46,15 +48,7 @@ export class Heatmap {
 
   draw() {
     const { canvas, ctx, cols } = this;
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    const [w, h] = fit(canvas, ctx);
     if (cols.length < 2) return;
 
     let lo = Infinity;
@@ -73,13 +67,20 @@ export class Heatmap {
     const x = (i) => (i + COLS - cols.length) * colW;
     const y = (p) => h - (p - lo) * rowH;
 
+    // Cells sit on whole pixels. Fractional edges overlap or leave slivers,
+    // and with see-through colors both show up as stripes.
+    const dpr = window.devicePixelRatio || 1;
+    const snap = (v) => Math.round(v * dpr) / dpr;
+
     // Heat scales with the square root of size so thin levels still show.
     const paint = (i, levels, color) => {
       for (const [p, q] of levels) {
         if (p < lo || p > hi) continue;
         const a = Math.min(1, Math.sqrt(q / maxQty)) * 0.85;
         ctx.fillStyle = `rgba(${color},${a.toFixed(3)})`;
-        ctx.fillRect(x(i), y(p) - rowH / 2, colW + 0.6, Math.max(rowH, 1));
+        const left = snap(x(i));
+        const top = snap(y(p + 0.5));
+        ctx.fillRect(left, top, snap(x(i + 1)) - left, snap(y(p - 0.5)) - top);
       }
     };
     for (let i = 0; i < cols.length; i++) {

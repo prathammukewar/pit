@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:">
+<title>pit bot sandbox</title>
+<script>
+  // Bots arrive in links, so this frame has to assume the worst about them.
+  // The page loads it with sandbox="allow-scripts", which gives it an origin
+  // of its own: no cookies, no storage, no reaching into the page. The policy
+  // above also cuts off the network. All it does is start workers and stop
+  // the ones that get stuck.
+  //
+  // Opened any other way it would share an origin with the rest of the site,
+  // so in that case it does nothing at all.
+  if (self.origin === 'null') {
+    const workers = new Map();
+    addEventListener('message', ({ source, data, ports }) => {
+      if (source !== parent) return;
+      if (data.stop) {
+        workers.get(data.stop)?.terminate();
+        workers.delete(data.stop);
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([data.script], { type: 'text/javascript' }));
+      const worker = new Worker(url);
+      worker.postMessage({ wasm: data.wasm, port: ports[0] }, [ports[0]]);
+      workers.set(data.start, worker);
+    });
+    parent.postMessage('sandbox ready', '*');
+  }
+</script>

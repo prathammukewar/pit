@@ -9,10 +9,13 @@ import { BotLab, Season } from './botlab.js';
 import { SoundFx } from './sound.js';
 import { installTooltips } from './tooltip.js';
 import { Tour } from './tour.js';
+import { Round, seedWithAction } from './round.js';
+import { Clock } from './clock.js';
 import { money, lots, price } from './fmt.js';
 
 const $ = (id) => document.getElementById(id);
 
+let engine = null; // the wasm module's exports
 let sim = null;
 let seed = 0;
 let paused = false;
@@ -24,6 +27,11 @@ let wasEpisode = false;
 let wasHalted = false;
 let lastFillToast = 0;
 let lastHeadline = 0;
+let epoch = 0; // goes up on every restart, so late answers can be dropped
+let waiting = false; // a hired bot is working out its next few ticks
+const queue = []; // clicks that landed in the meantime
+const clock = new Clock();
+const TICKS_PER_SEC = 60; // at 1x
 
 // What the wire says when informed flow shows up. Deliberately cryptic: the
 // desks that matter already know, and you are not one of the desks that
@@ -78,7 +86,15 @@ const tape = new Tape($('tape'));
 const desks = new Desks($('desks'));
 const depthChart = new Depth($('depth'));
 const heatmap = new Heatmap($('heatmap'));
-const botLab = new BotLab(() => sim, notify);
+const botLab = new BotLab({
+  notify,
+  market: () => ({ memory: engine.memory.buffer.slice(0), address: sim.__wbg_ptr, last: lastTradePx }),
+  fired: () =>
+    whenFree(() => {
+      const orders = sim.bot_orders();
+      for (let i = 0; i < orders.length; i += 4) sim.bot_cancel(orders[i]);
+    }),
+});
 const season = new Season(() => seed, getConditions, () => botLab.latency());
 const sound = new SoundFx();
 const tour = new Tour(() => {
@@ -89,7 +105,53 @@ const tour = new Tour(() => {
     // fine
   }
 });
+
+// The visitor's hands. A hired bot trades on its own copy of this market, so
+// whatever happens here is repeated over there.
+const hand = {};
+for (const name of ['user_market', 'user_limit', 'user_cancel', 'set_conditions']) {
+  hand[name] = (...args) => {
+    botLab.saw(name, args);
+    return sim[name](...args);
+  };
+}
+
+// Do it now, or in the few milliseconds it takes the bot to answer.
+function whenFree(fn) {
+  if (waiting) queue.push(fn);
+  else fn();
+}
+
 let viewMode = 'chart';
+const round = new Round({
+  begin: (s) => {
+    $('vol-mult').value = '1';
+    $('inf-mult').value = '1';
+    if (paused) togglePause();
+    restart(s);
+    hideFair(true);
+    if (botLab.running) notify('your bot sits this round out.');
+  },
+  end: () => {
+    hideFair(false);
+    if (!paused) togglePause();
+    render();
+    $('toasts').replaceChildren();
+  },
+  order: (buy, qty, closing) => {
+    if (closing) sim.user_market(buy, qty);
+    else marketOrder(buy, qty);
+  },
+  cancelAll: () => {
+    const orders = sim.user_orders();
+    for (let i = 0; i < orders.length; i += 4) sim.user_cancel(orders[i]);
+  },
+  step: (n) => sim.step(n),
+  account: () => Array.from(sim.accounts()),
+  tour: () => tour.start(),
+  notify,
+  dailySeed: () => seedWithAction(PitSim, todaysSeed()),
+});
 
 function getConditions() {
   return { vol: Number($('vol-mult').value), informed: Number($('inf-mult').value) };
@@ -97,12 +159,20 @@ function getConditions() {
 
 function applyConditions(announce) {
   const c = getConditions();
-  if (sim) sim.set_conditions(c.vol, c.informed);
-  if (announce) notify(`conditions: volatility ${c.vol}x, informed flow ${c.informed}x`);
+  if (!announce) return sim.set_conditions(c.vol, c.informed);
+  whenFree(() => hand.set_conditions(c.vol, c.informed));
+  notify(`conditions: volatility ${c.vol}x, informed flow ${c.informed}x`);
 }
+
+// The dashed line gives the game away, so a round takes it off the chart and
+// out of the legend until it's over.
+function hideFair(yes) {
+  chart.hideFair = yes;
+  $('fair-key').hidden = yes;
+}
+
 const ladder = new Ladder($('ladder'), (side, px) => {
-  if (!sim) return;
-  placeLimit(side === 'buy', px);
+  if (sim) whenFree(() => placeLimit(side === 'buy', px));
 });
 
 function orderQty() {
@@ -114,9 +184,11 @@ function orderQty() {
 
 function placeLimit(buy, px) {
   if (marketClosed()) return;
-  const qty = orderQty();
+  let qty = orderQty();
   if (!qty || !px) return;
-  const id = sim.user_limit(buy, px, qty);
+  qty = round.room(buy, qty, restingOn(buy));
+  if (!qty) return;
+  const id = hand.user_limit(buy, px, qty);
   const orders = sim.user_orders();
   for (let i = 0; i < orders.length; i += 4) {
     if (orders[i] === id) {
@@ -129,15 +201,21 @@ function placeLimit(buy, px) {
 
 function restart(newSeed) {
   seed = newSeed;
+  epoch++;
+  waiting = false;
+  queue.length = 0;
+  hideFair(false);
+  round.onRestart();
   history.replaceState(null, '', `#${seed}`);
   $('seed').value = seed;
+  sim?.free();
   sim = new PitSim(seed);
   applyConditions(false);
   chart.reset();
   heatmap.reset();
   tape.reset();
   desks.reset();
-  botLab.onRestart();
+  botLab.desync(true);
   lastTradePx = 0;
   // Run the market in before showing it, so the chart opens with history
   // instead of a lonely dot. The pre-open trades don't hit the tape. A batch
@@ -259,10 +337,12 @@ function drawUser(accounts, orders) {
     cancel.textContent = 'x';
     cancel.dataset.tip = 'cancel this order';
     cancel.setAttribute('aria-label', `cancel ${label.textContent}`);
-    cancel.addEventListener('click', () => {
-      sim.user_cancel(id);
-      render();
-    });
+    cancel.addEventListener('click', () =>
+      whenFree(() => {
+        hand.user_cancel(id);
+        render();
+      }),
+    );
     row.append(label, cancel);
     list.append(row);
   }
@@ -280,22 +360,44 @@ function stat(k, v, cls = '') {
   return div;
 }
 
-function frame() {
-  if (sim && !paused) {
-    // Tick one at a time so the scripted bot gets a turn every tick, the
-    // same cadence the Rust desks get.
-    const speed = Number($('speed').value);
-    const pending = [];
-    for (let i = 0; i < speed; i++) {
-      sim.step(1);
-      const t = sim.trades();
-      if (t.length) lastTradePx = t[t.length - 5];
-      for (const v of t) pending.push(v);
-      botLab.tick(t, lastTradePx);
-    }
-    render(pending);
-  }
+function frame(now) {
   requestAnimationFrame(frame);
+  if (!sim || paused || waiting) return;
+  const n = round.live ? round.due(now) : clock.due(now, TICKS_PER_SEC * Number($('speed').value));
+  if (n === 0) return;
+  if (!botLab.running || round.live) return advance(n);
+
+  // The bot plays these ticks out on its copy first and answers with what it
+  // sent on each one.
+  waiting = true;
+  const asked = epoch;
+  botLab.plan(n).then((plan) => {
+    if (asked !== epoch) return;
+    waiting = false;
+    advance(n, plan);
+    for (const fn of queue.splice(0)) fn();
+  });
+}
+
+function advance(n, plan) {
+  let trades = [];
+  if (plan) {
+    for (const orders of plan.ticks) {
+      sim.step(1);
+      for (const v of sim.trades()) trades.push(v);
+      for (const [name, ...args] of orders) sim[name](...args);
+    }
+    // Same start, same orders, so the two copies have to agree. If they ever
+    // don't, the live market is right and the bot gets a new copy.
+    const [tick, , , mid] = sim.status();
+    if (plan.crash) botLab.crashed(plan.crash);
+    else if (tick !== plan.tick || mid !== plan.mid) botLab.desync(false);
+  } else {
+    sim.step(n);
+    trades = sim.trades();
+  }
+  render(trades);
+  round.update(n, lastStatus, lastAccounts);
 }
 
 function wire() {
@@ -304,22 +406,19 @@ function wire() {
     restart(s >= 1 ? s : randomSeed());
   });
   $('pause').addEventListener('click', togglePause);
-  $('buy').addEventListener('click', () => marketOrder(true));
-  $('sell').addEventListener('click', () => marketOrder(false));
-  $('join-bid').addEventListener('click', () => placeLimit(true, lastStatus?.[1]));
-  $('join-ask').addEventListener('click', () => placeLimit(false, lastStatus?.[2]));
-  $('flatten').addEventListener('click', () => {
-    if (marketClosed()) return;
-    const pos = lastAccounts ? lastAccounts[1] : 0;
-    if (pos === 0) return;
-    sim.user_market(pos < 0, Math.abs(pos));
+  const onClick = (id, fn) => $(id).addEventListener('click', () => whenFree(fn));
+  onClick('buy', () => marketOrder(true));
+  onClick('sell', () => marketOrder(false));
+  onClick('join-bid', () => placeLimit(true, lastStatus[1]));
+  onClick('join-ask', () => placeLimit(false, lastStatus[2]));
+  onClick('flatten', () => {
+    const pos = sim.accounts()[1];
+    if (pos === 0 || marketClosed()) return;
+    hand.user_market(pos < 0, Math.abs(pos));
     render();
   });
   $('today').addEventListener('click', () => {
-    const d = new Date();
-    const daily =
-      d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
-    restart(daily);
+    restart(todaysSeed());
     notify('today\'s market: everyone in the world gets this exact seed today.');
   });
   $('sound').addEventListener('click', () => {
@@ -334,7 +433,8 @@ function wire() {
   $('tour').addEventListener('click', () => tour.start());
   $('view-toggle').addEventListener('click', () => {
     viewMode = viewMode === 'chart' ? 'heat' : 'chart';
-    $('view-toggle').textContent = `view: ${viewMode === 'heat' ? 'heatmap' : 'chart'}`;
+    $('view-toggle').textContent = viewMode === 'heat' ? 'show chart' : 'show heatmap';
+    document.querySelector('.legend').hidden = viewMode === 'heat';
     $('chart').hidden = viewMode === 'heat';
     $('heatmap').hidden = viewMode !== 'heat';
     if (sim) render();
@@ -394,11 +494,13 @@ function applyPrefs() {
   if (sim) render();
 }
 
-function marketOrder(buy) {
+function marketOrder(buy, size) {
   if (marketClosed()) return;
-  const qty = orderQty();
+  const asked = size ?? orderQty();
+  if (!asked) return;
+  const qty = round.room(buy, asked, restingOn(buy));
   if (!qty) return;
-  sim.user_market(buy, qty);
+  hand.user_market(buy, qty);
   render();
 }
 
@@ -411,8 +513,23 @@ function marketClosed() {
 }
 
 function togglePause() {
+  if (round.live) return;
   paused = !paused;
   $('pause').textContent = paused ? 'resume' : 'pause';
+}
+
+function restingOn(buy) {
+  const orders = sim.user_orders();
+  let sum = 0;
+  for (let i = 0; i < orders.length; i += 4) {
+    if ((orders[i + 1] === 1) === buy) sum += orders[i + 3];
+  }
+  return sum;
+}
+
+function todaysSeed() {
+  const d = new Date();
+  return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
 }
 
 function randomSeed() {
@@ -420,10 +537,12 @@ function randomSeed() {
 }
 
 init()
-  .then(() => {
+  .then((exports) => {
+    engine = exports;
     $('loading').hidden = true;
     $('app').hidden = false;
     wire();
+    round.wire();
     installTooltips();
     applyPrefs();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -433,7 +552,6 @@ init()
     const fromHash = Math.floor(Number(location.hash.slice(1).split('|')[0]));
     restart(fromHash >= 1 ? fromHash : randomSeed());
     requestAnimationFrame(frame);
-    if (!tips.tour) setTimeout(() => tour.start(), 600);
   })
   .catch((err) => {
     $('loading').textContent =

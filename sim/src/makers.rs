@@ -11,17 +11,24 @@ use crate::View;
 /// * `Wary` does the inventory skew and also watches order flow. One-sided
 ///   aggressive flow usually means someone knows something, so it widens as
 ///   flow gets lopsided and pulls its quotes entirely past a threshold.
+/// * `Learned` is `Wary` with the hand-written alarm swapped for the fitted
+///   detector. It has no seat in the default market; the detector example
+///   puts it in mm-wary's chair to see which alarm makes more money.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Brain {
     Fixed,
     Skew,
     Wary,
+    Learned,
 }
 
 pub struct Maker {
     pub owner: u16,
     pub brain: Brain,
     pub size: Qty,
+    /// Where the alarm goes off: lots per tick of one-sided flow for `Wary`,
+    /// a probability for `Learned`.
+    pub pull_at: f64,
     bid: Option<OrderId>,
     ask: Option<OrderId>,
     pulled_until: u64,
@@ -37,27 +44,41 @@ const WARY_VOL_MULT: f64 = 3.0;
 const WARY_FLOW_MULT: f64 = 0.4;
 const WARY_PULL_AT: f64 = 2.6;
 const WARY_PULL_TICKS: u64 = 40;
+// Picked by `cargo run --release --example detector -- trade` on its tuning seeds.
+const LEARNED_PULL_AT: f64 = 0.85;
 
 impl Maker {
     pub fn new(owner: u16, brain: Brain) -> Maker {
         Maker {
             owner,
             brain,
-            size: if brain == Brain::Wary { 12 } else { 15 },
+            size: match brain {
+                Brain::Fixed | Brain::Skew => 15,
+                Brain::Wary | Brain::Learned => 12,
+            },
+            pull_at: match brain {
+                Brain::Learned => LEARNED_PULL_AT,
+                _ => WARY_PULL_AT,
+            },
             bid: None,
             ask: None,
             pulled_until: 0,
         }
     }
 
-    /// True while `Wary` has stepped away from the market.
+    /// True while the maker has stepped away from the market.
     pub fn is_pulled(&self, tick: u64) -> bool {
         tick < self.pulled_until
     }
 
     pub fn update(&mut self, book: &mut Book, view: &View, inventory: i64) {
-        if self.brain == Brain::Wary {
-            if view.ewma_flow.abs() > WARY_PULL_AT {
+        let alarm = match self.brain {
+            Brain::Fixed | Brain::Skew => None,
+            Brain::Wary => Some(view.ewma_flow.abs()),
+            Brain::Learned => Some(view.informed_prob),
+        };
+        if let Some(level) = alarm {
+            if level > self.pull_at {
                 self.pulled_until = view.tick + WARY_PULL_TICKS;
             }
             if self.is_pulled(view.tick) {
@@ -70,7 +91,7 @@ impl Maker {
         let (center, half) = match self.brain {
             Brain::Fixed => (view.mid, HALF_SPREAD),
             Brain::Skew => (view.mid - inv * SKEW_PER_LOT, HALF_SPREAD),
-            Brain::Wary => {
+            Brain::Wary | Brain::Learned => {
                 // Widen on vol above its long-run baseline and on one-sided
                 // flow, not on vol per se: a normal amount of chop is what
                 // the base spread is for.

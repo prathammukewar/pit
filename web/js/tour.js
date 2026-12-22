@@ -7,7 +7,7 @@ const STEPS = [
     target: 'ladder-panel',
     title: 'the book',
     body:
-      'Every price where someone is waiting to trade. Buyers on the green side, sellers on the red side, biggest lines are the deepest. Click a price to rest your own order there.',
+      'Every price where someone is waiting to trade. Buyers on the green side, sellers on the red side, and a longer bar means more size. Click a price to rest your own order there.',
   },
   {
     target: 'chart-panel',
@@ -31,7 +31,7 @@ const STEPS = [
     target: 'bot-lab',
     title: 'the bot lab',
     body:
-      'When clicking gets old, write a strategy in JavaScript or load a preset, hire it onto the floor, and backtest it against a whole season in about a second.',
+      'When clicking gets old, write a strategy in JavaScript or load a preset, hire it onto the floor, and backtest it against a whole season in seconds.',
   },
   {
     target: 'primary-controls',
@@ -47,6 +47,9 @@ export class Tour {
     this.step = -1;
     this.root = null;
     this.onResize = () => this.layout();
+    // A smooth scroll to a far panel outlasts any fixed delay, and people
+    // scroll on their own mid-tour, so keep up with every scroll.
+    this.onScroll = () => requestAnimationFrame(() => this.layout());
     this.onKey = (e) => {
       if (this.step < 0) return;
       if (e.key === 'Escape') this.finish();
@@ -71,6 +74,7 @@ export class Tour {
     this.root.querySelector('.next').addEventListener('click', () => this.go(1));
     this.root.querySelector('.skip').addEventListener('click', () => this.finish());
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('scroll', this.onScroll, { passive: true });
     document.addEventListener('keydown', this.onKey);
     this.step = 0;
     this.render();
@@ -94,8 +98,6 @@ export class Tour {
     card.querySelector('.next').textContent = this.step === STEPS.length - 1 ? 'done' : 'next';
     const el = document.getElementById(s.target);
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    // Let the scroll settle before measuring.
-    setTimeout(() => this.layout(), 350);
     this.layout();
     card.querySelector('.next').focus();
   }
@@ -118,7 +120,8 @@ export class Tour {
     x = Math.max(10, Math.min(x, window.innerWidth - cw - 10));
     let y = r.bottom + 14;
     if (y + ch > window.innerHeight - 10) y = r.top - ch - 14;
-    if (y < 10) y = Math.max(10, window.innerHeight / 2 - ch / 2);
+    // Neither side has room (a tall panel on a phone): sit at the bottom.
+    if (y < 10) y = Math.max(10, window.innerHeight - ch - 10);
     card.style.left = `${x}px`;
     card.style.top = `${y}px`;
   }
@@ -129,6 +132,7 @@ export class Tour {
     this.root = null;
     this.step = -1;
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('scroll', this.onScroll);
     document.removeEventListener('keydown', this.onKey);
     this.onDone?.();
   }

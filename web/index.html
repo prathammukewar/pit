@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No eval on this page. Bots run in sandbox.html, which has its own rules. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>pit · a stock exchange in your browser</title>
 <meta name="description" content="A tiny stock exchange that runs in your browser: a real matching engine compiled to WebAssembly, three market-making bots, a crowd of noise traders, and a desk for you.">
 <meta property="og:title" content="pit">
@@ -12,16 +14,7 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23101418'/><rect x='2' y='7' width='3' height='7' fill='%234caf7d'/><rect x='6.5' y='3' width='3' height='11' fill='%23e05555'/><rect x='11' y='5' width='3' height='9' fill='%234caf7d'/></svg>">
-<script>
-  // Apply saved display preferences before the first paint so the page
-  // never flashes the wrong theme.
-  try {
-    const theme = localStorage.getItem('pit-theme');
-    const palette = localStorage.getItem('pit-palette');
-    if (theme) document.documentElement.dataset.theme = theme;
-    if (palette) document.documentElement.dataset.palette = palette;
-  } catch (e) {}
-</script>
+<script src="js/prefs.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,27 +25,63 @@
     <p class="tagline">A tiny stock exchange that runs in your browser. Three market-making bots, a crowd of noise traders, and every so often someone who knows something. You have a desk too.</p>
   </div>
   <div class="controls" id="primary-controls">
-    <label>seed <input id="seed" type="number" min="1" max="99999999" data-tip="Any number works. The same seed always produces the same market, tick for tick, so a seed is a replay."></label>
-    <button id="restart" data-tip="Start a fresh market from the seed in the box.">restart</button>
-    <button id="pause" data-tip="Freeze time. The space bar does this too.">pause</button>
-    <label>speed
-      <select id="speed" data-tip="How many simulation ticks pass per animation frame. 32x is for fast-forwarding to the interesting parts.">
-        <option value="1">1x</option>
-        <option value="2" selected>2x</option>
-        <option value="8">8x</option>
-        <option value="32">32x</option>
-      </select>
-    </label>
-    <button id="today" data-tip="One shared seed per calendar day, so everyone in the world gets this same market today.">today's market</button>
-    <button id="share" data-tip="Copy a link that replays exactly this run.">share</button>
-    <button id="tour" data-tip="A one-minute walk through the screen.">tour</button>
-    <button id="settings-toggle" aria-expanded="false" aria-controls="settings" data-tip="Market weather, sound, theme, and colors.">settings</button>
-    <a class="source" href="https://github.com/prathammukewar/pit" data-tip="The code, the tests, and the benchmark numbers. It is all open.">source</a>
+    <div class="group">
+      <label>seed <input id="seed" type="number" min="1" max="99999999" data-tip="Any number works. The same seed always produces the same market, tick for tick, so a seed is a replay."></label>
+      <button id="restart" data-tip="Start a fresh market from the seed in the box.">restart</button>
+      <button id="today" data-tip="One shared seed per calendar day, so everyone in the world gets this same market today.">today's market</button>
+    </div>
+    <div class="group">
+      <button id="pause" data-tip="Freeze time. The space bar does this too.">pause</button>
+      <label>speed
+        <select id="speed" data-tip="How fast the market runs. 1x is 60 ticks a second, and 32x is for fast-forwarding to the interesting parts.">
+          <option value="1">1x</option>
+          <option value="2" selected>2x</option>
+          <option value="8">8x</option>
+          <option value="32">32x</option>
+        </select>
+      </label>
+    </div>
+    <div class="group">
+      <button id="share" class="quiet" data-tip="Copy a link to this seed, so somebody else gets the same market.">share</button>
+      <button id="tour" class="quiet" data-tip="A one-minute walk through the screen.">tour</button>
+      <button id="settings-toggle" class="quiet" aria-expanded="false" aria-controls="settings" data-tip="Market weather, sound, theme, and colors.">settings</button>
+      <a class="source" href="https://github.com/prathammukewar/pit" data-tip="The code, the tests, and the benchmark numbers. It is all open.">source</a>
+    </div>
   </div>
 </header>
 
+<section id="round" class="panel" aria-label="sixty-second round" hidden>
+  <div id="round-idle">
+    <p id="round-pitch" class="mine-mark"></p>
+    <div class="row">
+      <button id="round-start" class="primary"></button>
+      <button id="round-tour">show me around first</button>
+    </div>
+  </div>
+  <div id="round-live" hidden>
+    <div class="row">
+      <span class="clock" id="round-left"></span>
+      <span class="k">position <b id="round-pos"></b></span>
+      <span class="k">p&amp;l <b id="round-pnl"></b></span>
+      <span class="keys">
+        <button id="round-buy" class="buy" aria-keyshortcuts="b">buy 10</button>
+        <button id="round-sell" class="sell" aria-keyshortcuts="s">sell 10</button>
+        <button id="round-flat" aria-keyshortcuts="f">flatten</button>
+      </span>
+    </div>
+    <div class="track"><div id="round-bar"></div></div>
+  </div>
+  <div id="round-done" aria-live="polite" hidden>
+    <p class="mine-mark"><b id="round-score"></b> <span id="round-lines"></span></p>
+    <div class="row">
+      <button id="round-copy" class="primary">challenge a friend</button>
+      <button id="round-again">play it again</button>
+    </div>
+  </div>
+</section>
+
 <section id="settings" class="panel settings" hidden>
-  <h2>settings <span class="hint">market weather on the left, comfort on the right</span></h2>
+  <h2>settings <span class="hint">how rough the market is, and how the page looks and sounds</span></h2>
   <div class="settings-grid">
     <div class="setting">
       <label for="vol-mult">volatility</label>
@@ -101,8 +130,8 @@
 
 <main id="app" hidden>
   <section class="ladder-panel panel" id="ladder-panel">
-    <h2>book
-      <button class="help" data-tip="Every price where someone is waiting to trade. Green numbers on the left are buyers (bids), red on the right are sellers (asks); the bars show size. Click a price to rest your own order there. The mountain underneath is the same book drawn as cumulative size on each side of the gap." aria-label="what is the book?">?</button>
+    <h2><span>book
+      <button class="help" data-tip="Every price where someone is waiting to trade. Green numbers on the left are buyers (bids), red on the right are sellers (asks); the bars show size. Click a price to rest your own order there. The mountain underneath is the same book drawn as cumulative size on each side of the gap." aria-label="what is the book?">?</button></span>
       <span class="hint">click a price to rest an order</span>
     </h2>
     <div id="ladder"></div>
@@ -112,20 +141,20 @@
   <section class="center-panel">
     <div class="panel chart-panel" id="chart-panel">
       <h2><span>market
-        <button class="help" data-tip="The solid line is where it actually trades (the mid). The dashed line is a hidden fair value the price keeps chasing. When the chart shades red, a trader who knows where the value is going has arrived. Small triangles are trades, pointing up for buys and down for sells; amber squares are yours." aria-label="what is the market chart?">?</button>
+        <button class="help" data-tip="The solid line is where it actually trades. The dashed line is a hidden fair value the price keeps chasing. Red shading means somebody who knows where it is going has arrived, and the strip at the bottom is a model guessing that from the tape alone. Triangles are trades, up for buys and down for sells. Amber squares are yours." aria-label="what is the market chart?">?</button>
         <span id="quote-line" data-tip="Best bid / best ask right now, and the last traded price."></span>
         <span id="episode-pill" class="badge hot" hidden
           data-tip="An informed trader is in the market and can see where fair value is headed. Whoever is quoting tight spreads right now is about to pay for it.">informed flow</span>
         <span id="halt-pill" class="badge hot" hidden
           data-tip="The circuit breaker tripped: trading is stopped and every resting order was purged, yours included. Fair value keeps moving underneath, so expect a gap at the reopen.">halted</span>
-        <button id="view-toggle" class="mini" data-tip="Switch between the price chart and the book heatmap, where every resting level glows by its size over time.">view: chart</button></span>
+        <button id="view-toggle" class="mini" data-tip="Switch between the price chart and the book heatmap, where every resting level glows by its size over time.">show heatmap</button></span>
         <span class="legend">
-          <span class="swatch mid"></span>mid
-          <span class="swatch fair"></span>fair value
-          <span class="swatch episode"></span>informed flow
+          <span><span class="swatch mid"></span>mid</span>
+          <span id="fair-key"><span class="swatch fair"></span>fair value</span>
+          <span><span class="swatch episode"></span>informed flow</span>
         </span>
       </h2>
-      <canvas id="chart" role="img" aria-label="price chart: the traded mid as a solid line, the hidden fair value dashed, each trade as a small mark, and shaded stretches while informed flow is active. the desks table below carries the numbers."></canvas>
+      <canvas id="chart" role="img" aria-label="price chart: the traded mid as a solid line, the hidden fair value dashed, each trade as a small mark, shaded stretches while informed flow is active, and a strip along the bottom with the detector's estimate. the desks table below carries the numbers."></canvas>
       <canvas id="heatmap" hidden role="img" aria-label="book heatmap: time runs left to right, price top to bottom, and each resting level glows brighter the more size sits on it"></canvas>
     </div>
     <div class="panel desks-panel" id="desks-panel">
@@ -141,7 +170,7 @@
 
   <section class="side-panel">
     <div class="panel user-panel" id="user-panel">
-      <h2>your desk
+      <h2><span class="mine-mark">your desk</span>
         <button class="help" data-tip="qty sets your order size. buy mkt and sell mkt trade immediately at the best available price. join bid and join ask rest a limit order at the best price on that side. flatten gets you out of your whole position in one click." aria-label="what is my desk?">?</button>
       </h2>
       <div id="user-stats" class="user-stats"></div>
@@ -170,15 +199,16 @@
 <div id="toasts" aria-live="polite"></div>
 
 <section class="bot-lab panel" id="bot-lab">
-  <h2>bot lab
-    <button class="help" data-tip="Write a trading strategy in JavaScript, or load a preset, and hire it. It becomes the 'your bot' desk and trades through the same engine as everyone else. Run a season to backtest it against 100,000 ticks in about a second." aria-label="what is the bot lab?">?</button>
+  <h2><span>bot lab
+    <button class="help" data-tip="Write a trading strategy in JavaScript, or load a preset, and hire it. It becomes the 'your bot' desk and trades through the same engine as everyone else. Run a season to backtest it against 100,000 ticks in a few seconds." aria-label="what is the bot lab?">?</button></span>
     <span class="hint">write a desk in javascript. it trades for real, against everyone above.</span>
   </h2>
-  <p class="lead">Not a coder? Pick a preset, press hire, and watch the "your bot" row in the desks table. The presets are commented line by line, so change one number at a time and see what happens.</p>
+  <p class="lead">Not a coder? Pick a preset, press hire, and watch the "your bot" row in the desks table. Then change one number and see what happens.</p>
   <div class="bot-controls">
     <label>preset
-      <select id="bot-preset" data-tip="Starting points, each one commented. None of them wins as written.">
-        <option value="template" selected>blank template</option>
+      <select id="bot-preset" data-tip="Starting points, each one commented. None of them wins on every seed.">
+        <option value="" selected>load one...</option>
+        <option value="template">blank template</option>
         <option value="join the touch">join the touch</option>
         <option value="skew clone">skew clone</option>
         <option value="momentum">momentum</option>
@@ -202,126 +232,85 @@
     <button id="bot-ladder" data-tip="The same season five times, with your bot 0, 2, 5, 10, and 25 ticks behind the market. Puts a dollar figure on what speed is worth to this strategy.">latency ladder</button>
     <button id="bot-sweep" data-tip="The same season across eight different seeds, with the win rate against mm-wary. One seed can flatter anyone.">seed sweep</button>
     <button id="bot-share" data-tip="Copy a link that carries this code and seed, so someone else can rerun your exact season.">share bot</button>
-    <span class="hint">each season is 100,000 ticks, headless, about a second. the live market keeps running.</span>
+    <span class="hint">a season is 100,000 ticks and takes a second or two. the live market keeps running.</span>
   </div>
   <div id="season-report" class="season" hidden></div>
-  <p class="fine">Your code runs once per tick through the same matching engine as
-  every other desk, and shows up as "your bot" in the table with its own p&amp;l.
-  Caps: 6 actions per tick, 200 lots per order, and an exception gets the bot
-  fired on the spot. The presets are starting points, and none of them wins as
-  written: try to beat mm-wary over a long stretch, and mind the shaded
-  episodes. The code stays in your browser and survives reloads.</p>
+  <p class="fine">Your code runs once per tick on the same engine as every
+  other desk. It gets 6 actions a tick and 200 lots an order, and an exception
+  or an endless loop gets it fired. None of the presets wins on every seed.</p>
 </section>
 
 <details class="about panel">
   <summary>how to play</summary>
-  <p>Everything runs in your tab. The seed box picks the run: the same seed
-  always produces the same market, tick for tick, so if something interesting
-  happens, the share button copies a link that replays it exactly. Pause
-  freezes time (space works too), and speed is how many simulation ticks pass
-  per animation frame.</p>
+  <p>Set a quantity on your desk, then click a price in the book. The green
+  side rests a buy there and the red side rests a sell. The market buttons
+  trade right now at the best price available, join bid and join ask rest an
+  order at the best price on that side, and flatten gets you out of
+  everything. Your fills are the amber squares on the chart, and your profit
+  is marked to the middle of the market, so it moves while you hold.</p>
 
-  <p>To trade, set a quantity on your desk, then click a price in the book:
-  the green side rests a buy limit at that price, the red side rests a sell.
-  Your size shows next to the level in amber, like (10). The market buttons
-  cross the spread immediately at the best available prices, join bid and
-  join ask rest a limit at the touch without any aiming, and flatten markets
-  out of your whole position in one click. Open orders sit
-  under your desk with an x to cancel, fills print on the tape tagged
-  <span class="you-tag">you</span>, and the amber squares on the chart are
-  your trades. P&amp;L is marked to the mid, so it moves while you hold.</p>
+  <p>Your first market order will show a small loss right away. You paid the
+  spread, which is the thing everyone else here is fighting over.</p>
 
-  <p>Three things worth trying. First, be a market maker: in a calm stretch,
-  rest a buy a couple of ticks below the mid and a sell a couple above, and
-  collect the spread as the crowd trades through you. Second, trade an
-  episode: when the chart shades, the tape will start running one color, so
-  take that side with a market order and flatten when the shading stops.
-  Third, leave your maker quotes out during an episode on purpose, and watch
-  what getting picked off costs. That last one is the reason mm-wary
-  exists.</p>
+  <p>Three things worth trying. In a calm stretch, rest a buy a couple of
+  ticks below the middle and a sell a couple above, and collect the spread as
+  the crowd trades through you. When the chart shades red, read the direction
+  off the tape, take that side, and flatten when the shading stops. Then leave
+  your quotes out through a red stretch on purpose and watch what getting
+  picked off costs. That last one is why mm-wary exists.</p>
 
-  <p>Two more things the floor will do to you. If the price moves violently
-  enough, the circuit breaker halts trading, purges every resting order
-  (yours included), and freezes the tape while fair value keeps drifting
-  underneath; the reopen gap is where fortunes change hands, so mind it.
-  And the "today's market" button loads one shared seed per calendar day,
-  the same market for everyone on earth, if you want something to compare
-  runs on.</p>
+  <p>If the price moves violently enough, a circuit breaker stops trading and
+  pulls every resting order, yours included. The hidden value keeps moving
+  while nobody can trade, so expect a gap at the reopen.</p>
 
-  <p>The view button on the market panel swaps the price chart for a book
-  heatmap: time runs left to right, price top to bottom, and every resting
-  level glows by its size, so you can watch liquidity pull away before a move
-  and pile back in after. The volatility and informed flow dials in settings
-  change the weather; everything was tuned at 1x, and turning them up is for
-  watching the desks suffer on purpose.</p>
+  <p>When clicking gets old, write your strategy in the bot lab. It trades as
+  a real desk on this floor. "Run a season" backtests it over 100,000 ticks
+  and then runs the same market without it, so you can see what your presence
+  did. "Latency ladder" makes it 2, 5, 10, and 25 ticks slow to find out what
+  speed is worth. "Seed sweep" tries eight markets, because one can flatter
+  anyone. A bot runs walled off from the page, with no storage and no network,
+  so it's safe to try one somebody sent you.</p>
 
-  <p>When clicking gets old, scroll down to the bot lab and put your strategy
-  in code. Your bot becomes a real desk on this floor, and the only real
-  question in this whole toy is whether it can out-trade mm-wary. "Run a
-  season" backtests your code against 100,000 ticks of a fresh copy of the
-  current seed and hands you a report card with an equity curve, plus a run
-  of the same market without you, so you can see what your presence did.
-  "Latency ladder" runs the same season with your bot 0, 2, 5, 10, and 25
-  ticks behind the market, which is the honest way to find out what speed is
-  worth to you. "Seed sweep" runs eight different markets, because one seed
-  can flatter anyone. And "share bot" copies a link that carries your code
-  and seed, so someone else can rerun your exact season.</p>
-
-  <p>If your first market order shows a small loss right away, that is not a
-  bug. You paid the spread, which is the thing everyone else here is fighting
-  over.</p>
-
-  <p>A few things for comfort, all in settings. The theme switches to a light
-  page, and colors swaps green and red for blue and orange if you have
-  trouble telling them apart (buys also point up and sells point down on the
-  tape and the chart, so the side never depends on color alone). Every
-  control works from the keyboard, including the book: tab to a price and
-  press enter to rest an order there. Hover or focus almost anything for an
-  explanation, and the tour button walks the screen in a minute.</p>
+  <p>Settings has a light theme, a blue and orange palette, sound, and dials
+  for how rough the market is. Everything works from the keyboard, including
+  the book: tab to a price and press enter.</p>
 </details>
 
 <details class="about panel">
   <summary>what am I looking at?</summary>
-  <p>This is a working limit order book. The matching engine is written in Rust,
-  compiled to WebAssembly, and runs entirely in your browser tab: price-time
-  priority, partial fills, cancels, self-match prevention, the works. Every
-  order you see placed or filled went through it.</p>
+  <p>A working limit order book. The matching engine is written in Rust,
+  compiled to WebAssembly, and every order you see went through it: price-time
+  priority, partial fills, cancels, and self-match prevention.</p>
 
   <p>The price is anchored to a hidden fair value that follows a random walk.
-  Twenty noise traders push orders at the book and lean gently toward fair
-  value, which is what keeps price and value tethered. Three market makers
-  quote both sides and try to earn the spread. <b>mm-fixed</b> quotes a constant
-  spread around the mid and nothing else. <b>mm-skew</b> shifts its quotes
-  against its inventory so it never sits on a big position. <b>mm-wary</b> does
-  that too, and also watches order flow: when the flow turns one-sided it
-  widens, and past a threshold it pulls its quotes and walks away.</p>
+  Twenty noise traders push orders at the book and lean gently toward it.
+  Three market makers quote both sides and try to earn the spread.
+  <b>mm-fixed</b> keeps the same spread no matter what. <b>mm-skew</b> shifts
+  its quotes against its inventory so it never sits on a big position.
+  <b>mm-wary</b> does that too, and also watches order flow: when the flow
+  turns one-sided it widens, and past a threshold it walks away.</p>
 
-  <p>Every so often the chart shades: an informed trader has shown up who can
-  see where fair value is going, and leans on the market until the move is
-  done. This is the interesting part. Watch the desks table during a shaded
-  stretch: the informed trader gets paid, and whoever was quoting tight
-  spreads takes the other side of a trade they would not have chosen. Over a
-  long session mm-fixed bleeds, mm-skew grinds out a little, and mm-wary makes
-  about the same as mm-skew on a quarter of the volume, which means it earns
-  several times more on every lot it touches. That is adverse selection, and
-  nobody scripted it: it falls out of the simulation.</p>
+  <p>Every so often somebody shows up who can see where fair value is going,
+  and leans on the market until the move is done. The chart shades red while
+  they're here. They get paid, and whoever was quoting tight spreads takes the
+  other side of a trade they wouldn't have chosen. Over a long session
+  mm-fixed bleeds, mm-skew grinds out a little, and mm-wary makes about the
+  same on a quarter of the volume. That is adverse selection, and nobody
+  scripted it.</p>
 
-  <p>You have a desk too. Click a side of the book to rest a limit order at
-  that price, or hit the market buttons. One honest way to make money: when an
-  episode starts, figure out its direction from the tape and trade with it
-  before the crowd catches on. Another: quote both sides in a calm stretch and
-  earn the spread like the makers do, then get out of the way when the shading
-  starts. Your fills print on the tape with a marker.</p>
+  <p>The strip along the bottom of the chart is a small model guessing whether
+  that person is around. It's a logistic regression fitted on other seeds, and
+  it only reads what everybody can see: the tape and the price. The shading
+  above it is the truth, so you can watch it catch on late, or cry wolf.</p>
 
-  <p>What this toy leaves out, so you don't have to wonder: latency for the
-  built-in desks (they all see the book at the same instant; only your bot can
-  be made slow), fees and rebates, more than one instrument, real
-  order-to-trade ratios, and any claim that the flow model matches real
-  markets. The matching itself is exact. Runs are deterministic: the same seed
-  always produces the same market, tick for tick.</p>
+  <p>What this leaves out: latency for the built-in desks, fees and rebates,
+  more than one instrument, and any claim that the crowd behaves like a real
+  one. The matching is exact. The same seed always gives the same hidden price
+  and the same news, whatever you do in between.</p>
 
-  <p class="fine">Numbers are in dollars with a one-cent tick; sizes are lots.
-  Source, tests, and native benchmarks: <a id="repo-link" href="https://github.com/prathammukewar/pit">github.com/prathammukewar/pit</a>.</p>
+  <p class="fine">Numbers are in dollars with a one-cent tick, and sizes are
+  lots. Source, tests, and benchmarks:
+  <a id="repo-link" href="https://github.com/prathammukewar/pit">github.com/prathammukewar/pit</a>.</p>
 </details>
 
 <footer>
