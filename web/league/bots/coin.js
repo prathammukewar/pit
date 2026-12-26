@@ -5,7 +5,7 @@ const CAP = 60;
 const SIZE = 10;
 const ODDS = 0.02; // chance of trading on any tick
 
-// a little random number generator (park and miller, 1988). Math.random would
+// a little random number generator (park and miller, 1993). Math.random would
 // give a different season every time, and nobody could check it.
 state.seed = state.seed ?? 1988;
 const roll = () => {

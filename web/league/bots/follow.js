@@ -4,7 +4,7 @@ const CAP = 60;
 const SIZE = 10;
 const SPEED = 0.03; // how fast the flow average forgets
 const ENTER = 0.9; // how sure the detector has to be to get in
-const EXIT = 0.02; // and how unsure to get out
+const EXIT = 0; // and how unsure to get out. at 0 it holds until the next alarm
 
 // a running average of lots bought minus lots sold per tick, without counting
 // our own orders as evidence

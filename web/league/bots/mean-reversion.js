@@ -3,7 +3,7 @@
 // wants are barely bigger than the spread.
 const CAP = 60;
 const SIZE = 10;
-const WINDOW = 50; // ticks in the average
+const WINDOW = 75; // ticks in the average
 const ENTER = 20; // ticks away from it before betting
 if (!view.bid || !view.ask) return; // halted, or just reopened
 

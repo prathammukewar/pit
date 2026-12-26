@@ -3,7 +3,7 @@
 const CAP = 60;
 const SIZE = 10;
 const HALF = 1; // ticks from the center to each quote
-const SKEW = 0.05; // ticks of slide per lot held
+const SKEW = 0.035; // ticks of slide per lot held
 const PULL = 0.5; // how sure the detector has to be
 if (!view.bid || !view.ask) return; // halted, or just reopened
 
