@@ -17,8 +17,9 @@ labels: challenge
 
 
 
-Rules, so the result can be verified by rerunning your link: zero latency,
-default conditions (volatility 1x, informed flow 1x), and nothing the other
-desks can't see. That means no reading the page, the URL, or the clock from
-inside the bot, and no randomness that changes between runs. If it beats
-mm-wary in at least five of the eight seeds, it goes in the README.
+Rules, so the result can be verified by rerunning your link: a sweep from seed
+7, zero latency, default conditions (volatility 1x, informed flow 1x), never
+more than 60 lots long or short, and nothing the other desks can't see. That
+means no reading the page, the URL, or the clock from inside the bot, and no
+randomness that changes between runs. If it averages more than the best league
+bot in the README, it goes in the README.

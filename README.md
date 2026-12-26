@@ -69,7 +69,10 @@ it does is keep a running average of who's buying.
 
 All four textbook market makers make about $90 alone and lose money together,
 which puts them behind the bot that never trades. They're all fighting over
-the same spread, so it shrinks until it no longer pays for getting picked off.
+the same spread, so it shrinks to about one tick, and that no longer pays for
+getting picked off by the informed trader. I checked by leaving people out
+(on six practice markets). Without the three directional bots at the top, the
+market makers still lose. Without the informed trader, they make money again.
 
 The math barely mattered. GLFT is a proper solution to the inventory problem,
 and it beats "slide your quotes a tenth of a tick per lot" by $2 a season.
@@ -78,6 +81,12 @@ Avellaneda-Stoikov loses to that one line by $8.
 Mean reversion comes fourth in the crowd by almost never trading. Every
 setting that traded often lost, so the tuner picked one that waits for the
 price to jump 20 ticks.
+
+Speed only matters to some of them. Put a bot 5 ticks behind the market and
+the top three still make what they made before, while the textbook market makers
+go from about $90 up to more than $290 down. (That's on eight practice
+markets. Mine also lose track of their own orders when they can't see them
+yet, and a better one would remember what it sent.)
 
 ### How it's kept honest
 
@@ -112,21 +121,22 @@ You also have to trust the date on my commit, since I pushed it after the
 draw. If you don't, commit anything, run `npm run draw`, and play the league
 on 500 markets of your own.
 
-There are no fees. A fee of a third of a cent a lot would wipe out all four
-textbook market makers even alone, and the top three would hardly notice. The
-bots were tuned playing alone, so some of them might do better in the crowd
+There are no fees. A third of a cent a lot would wipe out all four textbook
+market makers even when they play alone, while the top three would keep about
+nine tenths of their profit or more. The bots were tuned playing alone, so some of them might do better in the crowd
 with other settings. And fixed spread was capped at 5 ticks from the mid,
 because its best setting kept being "further away", until it only traded in a
 crash.
 
 ## The mm-wary challenge
 
-mm-wary is the smartest desk on the floor. It earns the spread from the crowd,
-steps away when the flow turns toxic, and ends most seasons ahead. The standing
-challenge is to write a bot that beats it on all eight markets of a seed sweep
-(default conditions, zero latency) without reading anything the other desks
-can't see. The naive preset already gets five of the eight from seed 7, by
-carrying a lot more risk, so five doesn't count.
+mm-wary is the smartest of the house desks. It earns the spread from the
+crowd, steps away when the flow turns toxic, and ends most seasons ahead. The
+challenge used to be beating it on all eight markets of a seed sweep, and then
+the league came along and eight of my own bots did it. So the bar went up. Run
+the sweep from seed 7 with default conditions and zero latency, never hold
+more than 60 lots, and average more than the league's best does there, all
+without reading anything the other desks can't see.
 
 When you have one, press "share bot" for a link that carries your code and
 seed, press "copy result" on the sweep report, and
@@ -136,6 +146,7 @@ rerunning the link. Verified bots go here:
 
 | bot | author | beat mm-wary in | mean p&l per season |
 |-----|--------|-----------------|---------------------|
+| [follow the alarm](web/league/bots/follow.js) | the bar to beat | 8 of 8 | $462.96 |
 | be the first | | | |
 
 ## The one idea the whole thing is built on
@@ -290,10 +301,10 @@ reruns it across eight seeds and reports the win rate against mm-wary with
 the mean, worst, and best outcomes, because one seed can flatter anyone.
 
 "Share bot" copies a link that carries your code and seed, so anyone who
-opens it gets your exact bot and can rerun your exact season. The standing
-challenge: beat mm-wary across a sweep without reading anything the other
-desks can't see. The "today's market" button gives everyone on earth the
-same seed for the day, if you want a fair fight to compare on.
+opens it gets your exact bot and can rerun your exact season. The
+[challenge](#the-mm-wary-challenge) is to beat the league's best on a sweep.
+The "today's market" button gives everyone on earth the same seed for the day,
+if you want a fair fight to compare on.
 
 ### Running a stranger's code
 
