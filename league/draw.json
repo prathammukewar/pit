@@ -1,0 +1,11 @@
+{
+  "commit": "460d76a62e5250d587e5cdd0e40c50fb46be15a6",
+  "committed": "2026-12-26T18:28:01.000Z",
+  "bots": "fc4bfa321cb8e208b1a8c71156139abc8bcb280b108b15ef6f3d070d16ed21e5",
+  "chain": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "round": 35168813,
+  "published": "2026-12-26T18:30:03.000Z",
+  "randomness": "02aef9b4d6607fb23a56e2f5c2198324ab48d848c38a3c88d4a6f9ed9c47feee",
+  "signature": "96f723b491f819fbbc8db370ae50941cbc18f697869b834c517fe4fabbb9f013bcd2458024e8680f742bddb803e0a993",
+  "seasons": 500
+}
