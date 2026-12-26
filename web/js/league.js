@@ -87,7 +87,9 @@ export class League {
   }
 
   row(bot, r, elsewhere, scale) {
-    const { name, idea } = this.info.get(bot.id);
+    const { name, idea, source } = this.info.get(bot.id);
+    const about = el('span', { className: 'idea', textContent: idea });
+    if (source) about.append(' (', el('a', { href: source.url, textContent: source.text }), ')');
     const open = el('button', { type: 'button', className: 'open', textContent: name });
     open.dataset.tip = 'Open this bot in the lab.';
     open.addEventListener('click', () => this.openBot(bot.id));
@@ -103,7 +105,7 @@ export class League {
       'tr',
       {},
       rank,
-      el('th', { scope: 'row' }, open, el('span', { className: 'idea', textContent: idea })),
+      el('th', { scope: 'row' }, open, about),
       this.money(r),
       this.plot(r, scale),
       el('td', { textContent: whole(r.drawdown) }),

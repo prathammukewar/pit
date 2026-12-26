@@ -544,6 +544,7 @@ body.in-round #toasts { top: 96px; }
 }
 .league button.open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .league .idea { display: block; color: var(--muted); font-family: var(--sans); font-size: 0.85rem; white-space: normal; }
+.league .idea a { color: inherit; }
 .league .plot { width: 24%; min-width: 120px; padding-left: 8px; }
 .league .range { position: relative; height: 1.5em; color: var(--muted); }
 .league .range.up { color: var(--green); }
