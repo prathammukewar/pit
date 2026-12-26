@@ -20,20 +20,16 @@ function lineOf(err) {
   return n > 0 ? `line ${n}: ` : '';
 }
 
-function buildView(sim, rawTrades, lastPx) {
-  const st = sim.status();
-  const acct = sim.accounts();
-  const rawOrders = sim.bot_orders();
-  const rawDepth = sim.depth(5);
+// Unpacks the flat array from bot_view() in wasm/src/lib.rs.
+const LEVELS = 5;
+const DEPTH = 8; // where the book starts, after eight plain numbers
+const ORDERS = DEPTH + LEVELS * 4;
 
+function buildView(sim, rawTrades, lastPx) {
+  const v = sim.bot_view();
   const orders = [];
-  for (let i = 0; i < rawOrders.length; i += 4) {
-    orders.push({
-      id: rawOrders[i],
-      side: rawOrders[i + 1] === 1 ? 'buy' : 'sell',
-      price: rawOrders[i + 2],
-      qty: rawOrders[i + 3],
-    });
+  for (let i = ORDERS; i < v.length; i += 4) {
+    orders.push({ id: v[i], side: v[i + 1] === 1 ? 'buy' : 'sell', price: v[i + 2], qty: v[i + 3] });
   }
   const trades = [];
   for (let i = 0; i < rawTrades.length; i += 6) {
@@ -43,30 +39,26 @@ function buildView(sim, rawTrades, lastPx) {
       side: rawTrades[i + 3] === 1 ? 'buy' : 'sell',
     });
   }
-  const depth = { bids: [], asks: [] };
-  const levels = rawDepth.length / 4;
-  for (let i = 0; i < levels; i++) {
-    if (rawDepth[i * 2] > 0) {
-      depth.bids.push({ price: rawDepth[i * 2], qty: rawDepth[i * 2 + 1] });
+  const side = (start) => {
+    const levels = [];
+    for (let i = start; i < start + LEVELS * 2; i += 2) {
+      if (v[i] > 0) levels.push({ price: v[i], qty: v[i + 1] });
     }
-    if (rawDepth[(levels + i) * 2] > 0) {
-      depth.asks.push({ price: rawDepth[(levels + i) * 2], qty: rawDepth[(levels + i) * 2 + 1] });
-    }
-  }
-  // The bot's account sits at slot 1 of the accounts array.
+    return levels;
+  };
   return Object.freeze({
-    tick: st[0],
-    bid: st[1],
-    ask: st[2],
-    mid: st[3],
-    alarm: st[8],
+    tick: v[0],
+    bid: v[1],
+    ask: v[2],
+    mid: v[3],
+    alarm: v[4],
     last: lastPx,
-    cash: acct[4],
-    position: acct[5],
-    pnl: acct[7],
+    cash: v[5],
+    position: v[6],
+    pnl: v[7],
     orders,
     trades,
-    depth,
+    depth: { bids: side(DEPTH), asks: side(DEPTH + LEVELS * 2) },
   });
 }
 
@@ -127,12 +119,9 @@ export function runSeason(Sim, { seed, fn, latency, conditions }, onProgress) {
   const state = {};
   const lag = { n: latency, buf: [] };
   const botEq = [];
+  const botPos = [];
   const waryEq = [];
   let lastPx = 0;
-  let episodes = 0;
-  let halts = 0;
-  let wasEpisode = false;
-  let wasHalted = false;
   let crash = null;
 
   for (let tick = 0; tick < SEASON_TICKS && !crash; tick++) {
@@ -144,20 +133,17 @@ export function runSeason(Sim, { seed, fn, latency, conditions }, onProgress) {
       const err = runBotTick(sim, fn, state, t, lastPx, lag);
       if (err) crash = { tick, message: err };
     }
-    const st = sim.status();
-    if (st[5] === 1 && !wasEpisode) episodes++;
-    wasEpisode = st[5] === 1;
-    if (st[7] === 1 && !wasHalted) halts++;
-    wasHalted = st[7] === 1;
     if (tick % 50 === 0) {
       const a = sim.accounts();
       botEq.push(a[7]);
+      botPos.push(a[5]);
       waryEq.push(a[23]);
     }
   }
   const accounts = Array.from(sim.accounts());
+  const [episodes, halts] = sim.events();
   sim.free();
-  return { seed, latency, accounts, botEq, waryEq, episodes, halts, crash };
+  return { seed, latency, accounts, botEq, botPos, waryEq, episodes, halts, crash };
 }
 
 /// A hired bot and its private copy of the live market.

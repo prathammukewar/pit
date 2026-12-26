@@ -28,7 +28,8 @@ pub const NOISE_FIRST: Owner = 6;
 pub const NOISE_COUNT: u16 = 20;
 /// The visitor-scripted bot from the web bot lab. It trades through the
 /// same engine as everyone else; the only thing special about it is that
-/// its brain lives in JavaScript.
+/// its brain lives in JavaScript. The bot league seats several at once, and
+/// those take the owner ids from here up.
 pub const BOT: Owner = NOISE_FIRST + NOISE_COUNT;
 
 const START_FAIR: f64 = 10_000.0; // ticks; a tick is a cent, so $100.00
@@ -124,7 +125,11 @@ pub struct Sim {
     pub halts_seen: u32,
     noise_orders: VecDeque<(OrderId, u64)>,
     user_orders: Vec<OrderId>,
-    bot_orders: Vec<OrderId>,
+    /// Resting orders of each bot desk. There is one desk unless the league
+    /// asked for more.
+    bot_orders: Vec<Vec<OrderId>>,
+    /// The bot desk whose turn it is.
+    seat: usize,
     tape: Vec<Trade>,
     series: Vec<Sample>,
     ewma_flow: f64,
@@ -174,7 +179,8 @@ impl Sim {
             halts_seen: 0,
             noise_orders: VecDeque::new(),
             user_orders: Vec::new(),
-            bot_orders: Vec::new(),
+            bot_orders: vec![Vec::new()],
+            seat: 0,
             tape: Vec::new(),
             series: Vec::new(),
             ewma_flow: 0.0,
@@ -346,7 +352,9 @@ impl Sim {
         self.sold = 0.0;
 
         self.user_orders.retain(|id| self.book.is_live(*id));
-        self.bot_orders.retain(|id| self.book.is_live(*id));
+        for orders in &mut self.bot_orders {
+            orders.retain(|id| self.book.is_live(*id));
+        }
         self.series.push(Sample {
             tick: self.tick,
             mid: self.mid,
@@ -372,7 +380,7 @@ impl Sim {
                 self.recent_mids.clear();
                 self.noise_orders.clear();
                 self.user_orders.clear();
-                self.bot_orders.clear();
+                self.bot_orders.iter_mut().for_each(Vec::clear);
             }
         }
 
@@ -520,16 +528,34 @@ impl Sim {
             .collect()
     }
 
-    // The scripted bot's hands. Same shape as the user's, same rules.
+    // The scripted bot's hands. Same shape as the user's, same rules. With
+    // several bots on the floor, `sit` says whose hands they are.
+
+    pub fn set_bot_desks(&mut self, n: usize) {
+        let n = n.max(1);
+        self.bot_orders.resize(n, Vec::new());
+        self.accounts.resize(BOT as usize + n, Account::default());
+        self.seat = 0;
+    }
+
+    pub fn sit(&mut self, seat: usize) {
+        assert!(seat < self.bot_orders.len(), "no such desk");
+        self.seat = seat;
+    }
+
+    /// The owner id of the bot desk whose turn it is.
+    pub fn bot(&self) -> Owner {
+        BOT + self.seat as Owner
+    }
 
     pub fn bot_limit(&mut self, side: Side, price: Price, qty: Qty) -> OrderId {
         if self.halted() {
             return 0;
         }
-        let id = self.book.limit(side, price, qty, BOT);
+        let id = self.book.limit(side, price, qty, self.bot());
         self.settle();
         if self.book.is_live(id) {
-            self.bot_orders.push(id);
+            self.bot_orders[self.seat].push(id);
         }
         id
     }
@@ -538,17 +564,17 @@ impl Sim {
         if self.halted() {
             return 0;
         }
-        let filled = self.book.market(side, qty, BOT);
+        let filled = self.book.market(side, qty, self.bot());
         self.settle();
         filled
     }
 
     pub fn bot_cancel(&mut self, id: OrderId) -> bool {
-        self.bot_orders.contains(&id) && self.book.cancel(id)
+        self.bot_orders[self.seat].contains(&id) && self.book.cancel(id)
     }
 
     pub fn bot_open_orders(&self) -> Vec<(OrderId, Side, Price, Qty)> {
-        self.bot_orders
+        self.bot_orders[self.seat]
             .iter()
             .filter_map(|&id| self.book.resting(id).map(|(s, p, q)| (id, s, p, q)))
             .collect()
@@ -700,6 +726,42 @@ mod tests {
         }
         assert!(sim.user_cancel(user_id));
         assert!(sim.bot_cancel(bot_id));
+    }
+
+    #[test]
+    fn bot_desks_keep_their_hands_to_themselves() {
+        let mut sim = Sim::new(5);
+        sim.set_bot_desks(3);
+        sim.step();
+        let mut ids = Vec::new();
+        for seat in 0..3 {
+            sim.sit(seat);
+            ids.push(sim.bot_limit(Side::Buy, 9_000 + seat as Price, 5));
+            sim.bot_market(Side::Buy, 1 + seat as Qty);
+        }
+        for seat in 0..3 {
+            sim.sit(seat);
+            assert_eq!(sim.account(sim.bot()).inventory, 1 + seat as i64);
+            assert_eq!(sim.bot_open_orders().len(), 1);
+            for (other, id) in ids.iter().enumerate() {
+                assert!(other == seat || !sim.bot_cancel(*id));
+            }
+            assert!(sim.bot_cancel(ids[seat]));
+        }
+    }
+
+    #[test]
+    fn empty_bot_desks_change_nothing() {
+        let mut one = Sim::new(8);
+        let mut many = Sim::new(8);
+        many.set_bot_desks(14);
+        for _ in 0..20_000 {
+            one.step();
+            many.step();
+            assert_eq!(one.mid, many.mid);
+        }
+        let (a, b) = (one.account(MAKER_WARY), many.account(MAKER_WARY));
+        assert_eq!((a.cash, a.inventory), (b.cash, b.inventory));
     }
 
     #[test]

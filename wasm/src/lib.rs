@@ -22,7 +22,7 @@ fn owner_code(owner: u16) -> f64 {
         pit_sim::MAKER_FIXED => 3.0,
         pit_sim::MAKER_SKEW => 4.0,
         pit_sim::MAKER_WARY => 5.0,
-        pit_sim::BOT => 7.0,
+        o if o >= pit_sim::BOT => 7.0,
         _ => 6.0,
     }
 }
@@ -130,13 +130,13 @@ impl PitSim {
     }
 
     /// Per-desk book state: [cash, inventory, volume, pnl] for the user, the
-    /// scripted bot, the informed trader, the three makers, and the noise
+    /// bot desk whose turn it is, the informed trader, the three makers, and the noise
     /// crowd, in that order. Cash and pnl are in tick units.
     pub fn accounts(&self) -> Vec<f64> {
         let mut out = Vec::with_capacity(7 * 4);
         let owners = [
             pit_sim::USER,
-            pit_sim::BOT,
+            self.sim.bot(),
             pit_sim::INFORMED,
             pit_sim::MAKER_FIXED,
             pit_sim::MAKER_SKEW,
@@ -184,7 +184,17 @@ impl PitSim {
         out
     }
 
-    // The bot lab's hands: identical shape to the user's, separate desk.
+    // The bot lab's hands: identical shape to the user's, separate desk. The
+    // league puts several bots on the floor and calls `sit` before each one's
+    // turn; everything about "the bot" then means that desk.
+
+    pub fn set_bot_desks(&mut self, n: usize) {
+        self.sim.set_bot_desks(n);
+    }
+
+    pub fn sit(&mut self, seat: usize) {
+        self.sim.sit(seat);
+    }
 
     pub fn bot_limit(&mut self, buy: bool, price: u32, qty: u32) -> f64 {
         self.sim.bot_limit(side(buy), price, qty) as f64
@@ -198,15 +208,34 @@ impl PitSim {
         self.sim.bot_cancel(id as u64)
     }
 
-    /// [id, isBuy, price, qty] per open bot order.
-    pub fn bot_orders(&self) -> Vec<f64> {
-        let mut out = Vec::new();
-        for (id, s, p, q) in self.sim.bot_open_orders() {
-            out.push(id as f64);
-            out.push(if s == Side::Buy { 1.0 } else { 0.0 });
-            out.push(p as f64);
-            out.push(q as f64);
+    /// Everything a bot gets to see, in one call, because a season asks a
+    /// hundred thousand times: [tick, bid, ask, mid, detector, cash, position,
+    /// pnl], then the best five levels a side as in `depth`, then
+    /// [id, isBuy, price, qty] per open order. The hidden price isn't in here.
+    pub fn bot_view(&self) -> Vec<f64> {
+        let sim = &self.sim;
+        let a = sim.account(sim.bot());
+        let mut out = Vec::with_capacity(8 + 20 + 8);
+        out.extend([
+            sim.tick as f64,
+            sim.book.best_bid().map_or(0.0, |p| p as f64),
+            sim.book.best_ask().map_or(0.0, |p| p as f64),
+            sim.mid,
+            sim.informed_prob(),
+            a.cash as f64,
+            a.inventory as f64,
+            sim.pnl(&a),
+        ]);
+        out.extend(self.depth(5));
+        for (id, s, p, q) in sim.bot_open_orders() {
+            let buy = if s == Side::Buy { 1.0 } else { 0.0 };
+            out.extend([id as f64, buy, p as f64, q as f64]);
         }
         out
+    }
+
+    /// Informed episodes and trading halts so far.
+    pub fn events(&self) -> Vec<f64> {
+        vec![self.sim.episodes_seen as f64, self.sim.halts_seen as f64]
     }
 }
