@@ -153,12 +153,7 @@ export class BotLab {
     $('bot-preset').addEventListener('change', () => {
       const text = PRESETS[$('bot-preset').value];
       if (!text) return;
-      // Typed in rather than assigned, so undo brings back what was there.
-      editor.focus();
-      editor.select();
-      if (!document.execCommand('insertText', false, text)) editor.value = text;
-      editor.setSelectionRange(0, 0);
-      editor.scrollTop = 0;
+      this.write(text);
       this.status('preset loaded, hit hire when ready');
     });
     $('bot-run').addEventListener('click', () => {
@@ -176,6 +171,17 @@ export class BotLab {
         },
       );
     });
+  }
+
+  /// Replace the code in the editor. It's typed in rather than assigned, so
+  /// undo brings back what was there.
+  write(text) {
+    const editor = $('bot-code');
+    editor.focus();
+    editor.select();
+    if (!document.execCommand('insertText', false, text)) editor.value = text;
+    editor.setSelectionRange(0, 0);
+    editor.scrollTop = 0;
   }
 
   latency() {

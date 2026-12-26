@@ -7,6 +7,7 @@ import { Depth } from './depth.js';
 import { Heatmap } from './heatmap.js';
 import { BotLab, Season } from './botlab.js';
 import { SoundFx } from './sound.js';
+import { League } from './league.js';
 import { installTooltips } from './tooltip.js';
 import { Tour } from './tour.js';
 import { Round, seedWithAction } from './round.js';
@@ -96,6 +97,10 @@ const botLab = new BotLab({
     }),
 });
 const season = new Season(() => seed, getConditions, () => botLab.latency());
+const league = new League((code, message) => {
+  botLab.write(code);
+  botLab.status(message);
+});
 const sound = new SoundFx();
 const tour = new Tour(() => {
   tips.tour = 1;
@@ -552,6 +557,7 @@ init()
     const fromHash = Math.floor(Number(location.hash.slice(1).split('|')[0]));
     restart(fromHash >= 1 ? fromHash : randomSeed());
     requestAnimationFrame(frame);
+    league.load().catch(() => {}); // the floor works fine without it
   })
   .catch((err) => {
     $('loading').textContent =

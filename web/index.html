@@ -198,6 +198,49 @@
 <div id="loading" class="panel notice">loading the engine...</div>
 <div id="toasts" aria-live="polite"></div>
 
+<section class="league panel" id="league" hidden>
+  <h2><span>bot league
+    <button class="help" data-tip="Fourteen strategies people actually use, played on the same markets and ranked. Click a name to open that bot in the lab below." aria-label="what is the bot league?">?</button></span>
+    <span class="hint" id="league-count"></span>
+  </h2>
+  <p class="lead" id="league-lead"></p>
+  <div class="bot-controls" role="group" aria-label="which game to show">
+    <button id="league-alone" aria-pressed="true" data-tip="One bot at a time, with the three house desks, the crowd and the informed trader. The same thing the season button below runs.">alone</button>
+    <button id="league-together" aria-pressed="false" data-tip="All of them on one floor. They take turns in a random order every tick.">all together</button>
+    <span class="hint">click a name to open its code</span>
+  </div>
+  <table class="desks" aria-label="bot league results">
+    <thead><tr>
+      <th scope="col" data-tip="A range means a tie: the bots inside it are too close to put in order.">place</th>
+      <th scope="col">bot</th>
+      <th scope="col" data-tip="Average profit over a season of 100,000 ticks, with its 95% interval.">p&amp;l a season</th>
+      <th scope="col" class="plot" aria-hidden="true"></th>
+      <th scope="col" data-tip="How far it fell from its best point in a season, on average.">draw&shy;down</th>
+      <th scope="col" class="wide" data-tip="Average position in lots, long or short. Nobody goes past 60.">holds</th>
+      <th scope="col" class="wide" data-tip="Profit for every lot traded, in cents.">per lot</th>
+      <th scope="col" id="league-other" data-tip="Where it finishes in the other game. An arrow means the move is too big to be luck."></th>
+    </tr></thead>
+    <tbody id="league-rows"></tbody>
+  </table>
+  <details class="method">
+    <summary>how this was run</summary>
+    <p>Every bot plays the same markets, so they're compared on their
+    difference in each one and most of the luck cancels. They all trade 10 lots
+    at a time and stop at 60, because otherwise the biggest gambler wins. A
+    place is a range when the data can't separate a bot from its neighbors, and
+    one bar covers all 182 comparisons at once.</p>
+    <p>The seeds weren't chosen by anybody. The bots were committed first
+    (<a id="league-commit"></a>), and the markets come from
+    <a id="league-round"></a> of a public random number service, which didn't
+    exist yet at that point. Every bot with a setting to tune got the same nine
+    tries on forty practice markets that aren't used here.</p>
+    <p>It's still a toy. There are no fees and no latency, and the informed
+    trader is the only real source of profit, so bots that spot them do well by
+    design. The detector two of these bots listen to was fitted on this
+    simulator too. In a crowd, a bot's place depends on who else turned up.</p>
+  </details>
+</section>
+
 <section class="bot-lab panel" id="bot-lab">
   <h2><span>bot lab
     <button class="help" data-tip="Write a trading strategy in JavaScript, or load a preset, and hire it. It becomes the 'your bot' desk and trades through the same engine as everyone else. Run a season to backtest it against 100,000 ticks in a few seconds." aria-label="what is the bot lab?">?</button></span>
