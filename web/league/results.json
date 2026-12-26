@@ -1,0 +1,651 @@
+{
+ "seasons": 500,
+ "bar": 3.285,
+ "draw": {
+  "round": 35168813,
+  "chain": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "published": "2026-12-26T18:30:03.000Z",
+  "commit": "460d76a62e5250d587e5cdd0e40c50fb46be15a6"
+ },
+ "check": {
+  "seed": 38221153,
+  "pnl": {
+   "nothing": 0,
+   "coin": -162.43,
+   "fixed": -16.49,
+   "skew": 85.43,
+   "avellaneda-stoikov": 91.31,
+   "glft": 79.36,
+   "touch": -179.54,
+   "step-in-front": -128.33,
+   "micro-price": 83.635,
+   "momentum": 390.8,
+   "mean-reversion": -5.75,
+   "order-flow": 510.27,
+   "follow": 499.25,
+   "brake": 157.57
+  }
+ },
+ "house": {
+  "alone": {
+   "pnl": 44.16,
+   "give": 0.63
+  },
+  "together": {
+   "pnl": -0.1,
+   "give": 0.16
+  }
+ },
+ "flips": [
+  [
+   "skew",
+   "nothing"
+  ],
+  [
+   "skew",
+   "fixed"
+  ],
+  [
+   "skew",
+   "mean-reversion"
+  ],
+  [
+   "avellaneda-stoikov",
+   "nothing"
+  ],
+  [
+   "avellaneda-stoikov",
+   "fixed"
+  ],
+  [
+   "avellaneda-stoikov",
+   "mean-reversion"
+  ],
+  [
+   "glft",
+   "nothing"
+  ],
+  [
+   "glft",
+   "fixed"
+  ],
+  [
+   "glft",
+   "skew"
+  ],
+  [
+   "glft",
+   "mean-reversion"
+  ],
+  [
+   "touch",
+   "coin"
+  ],
+  [
+   "step-in-front",
+   "coin"
+  ],
+  [
+   "micro-price",
+   "nothing"
+  ],
+  [
+   "micro-price",
+   "fixed"
+  ],
+  [
+   "micro-price",
+   "mean-reversion"
+  ],
+  [
+   "follow",
+   "order-flow"
+  ],
+  [
+   "brake",
+   "mean-reversion"
+  ]
+ ],
+ "bots": [
+  {
+   "id": "nothing",
+   "alone": {
+    "place": [
+     10,
+     11
+    ],
+    "pnl": 0,
+    "give": 0,
+    "behind": [
+     470.3,
+     9.19
+    ],
+    "sd": 0,
+    "drawdown": 0,
+    "held": 0,
+    "lots": 0,
+    "perLot": null,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     5,
+     7
+    ],
+    "pnl": 0,
+    "give": 0,
+    "behind": [
+     499.41,
+     9.65
+    ],
+    "sd": 0,
+    "drawdown": 0,
+    "held": 0,
+    "lots": 0,
+    "perLot": null,
+    "losing": 0
+   }
+  },
+  {
+   "id": "coin",
+   "alone": {
+    "place": [
+     14,
+     14
+    ],
+    "pnl": -194.14,
+    "give": 4.69,
+    "behind": [
+     664.44,
+     11.81
+    ],
+    "sd": 53.48,
+    "drawdown": 206.73,
+    "held": 29.6,
+    "lots": 17560,
+    "perLot": -1.11,
+    "losing": 0.996
+   },
+   "together": {
+    "place": [
+     12,
+     12
+    ],
+    "pnl": -100.81,
+    "give": 4.84,
+    "behind": [
+     600.22,
+     12.11
+    ],
+    "sd": 55.17,
+    "drawdown": 125.18,
+    "held": 30.3,
+    "lots": 17782,
+    "perLot": -0.57,
+    "losing": 0.968
+   }
+  },
+  {
+   "id": "fixed",
+   "alone": {
+    "place": [
+     10,
+     11
+    ],
+    "pnl": 4.73,
+    "give": 3.41,
+    "behind": [
+     465.57,
+     10.75
+    ],
+    "sd": 38.94,
+    "drawdown": 48.98,
+    "held": 25.7,
+    "lots": 536,
+    "perLot": 0.88,
+    "losing": 0.418
+   },
+   "together": {
+    "place": [
+     5,
+     7
+    ],
+    "pnl": 0.36,
+    "give": 0.28,
+    "behind": [
+     499.05,
+     9.62
+    ],
+    "sd": 3.19,
+    "drawdown": 1.35,
+    "held": 0.7,
+    "lots": 1,
+    "perLot": 26.15,
+    "losing": 0.076
+   }
+  },
+  {
+   "id": "skew",
+   "alone": {
+    "place": [
+     6,
+     7
+    ],
+    "pnl": 92.93,
+    "give": 1.46,
+    "behind": [
+     377.37,
+     10.59
+    ],
+    "sd": 16.63,
+    "drawdown": 10.46,
+    "held": 3.4,
+    "lots": 40597,
+    "perLot": 0.23,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     9,
+     9
+    ],
+    "pnl": -43.37,
+    "give": 0.97,
+    "behind": [
+     542.79,
+     11.04
+    ],
+    "sd": 11.08,
+    "drawdown": 44.72,
+    "held": 2.7,
+    "lots": 5673,
+    "perLot": -0.76,
+    "losing": 1
+   }
+  },
+  {
+   "id": "avellaneda-stoikov",
+   "alone": {
+    "place": [
+     8,
+     8
+    ],
+    "pnl": 85.19,
+    "give": 1.92,
+    "behind": [
+     385.11,
+     11.23
+    ],
+    "sd": 21.94,
+    "drawdown": 14.36,
+    "held": 4.5,
+    "lots": 36123,
+    "perLot": 0.24,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     11,
+     11
+    ],
+    "pnl": -75.19,
+    "give": 1.42,
+    "behind": [
+     574.6,
+     11.74
+    ],
+    "sd": 16.17,
+    "drawdown": 76.26,
+    "held": 4.1,
+    "lots": 4785,
+    "perLot": -1.57,
+    "losing": 1
+   }
+  },
+  {
+   "id": "glft",
+   "alone": {
+    "place": [
+     5,
+     6
+    ],
+    "pnl": 95.24,
+    "give": 1.58,
+    "behind": [
+     375.06,
+     10.85
+    ],
+    "sd": 18.07,
+    "drawdown": 11.41,
+    "held": 3.8,
+    "lots": 38491,
+    "perLot": 0.25,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     10,
+     10
+    ],
+    "pnl": -52.25,
+    "give": 1.1,
+    "behind": [
+     551.66,
+     11.22
+    ],
+    "sd": 12.55,
+    "drawdown": 53.43,
+    "held": 3.2,
+    "lots": 5210,
+    "perLot": -1,
+    "losing": 1
+   }
+  },
+  {
+   "id": "touch",
+   "alone": {
+    "place": [
+     13,
+     13
+    ],
+    "pnl": -162.56,
+    "give": 5.47,
+    "behind": [
+     632.86,
+     17.47
+    ],
+    "sd": 62.44,
+    "drawdown": 181.21,
+    "held": 29.6,
+    "lots": 118362,
+    "perLot": -0.14,
+    "losing": 0.998
+   },
+   "together": {
+    "place": [
+     14,
+     14
+    ],
+    "pnl": -271.13,
+    "give": 6.24,
+    "behind": [
+     770.54,
+     19.81
+    ],
+    "sd": 71.22,
+    "drawdown": 284.18,
+    "held": 29.8,
+    "lots": 105995,
+    "perLot": -0.26,
+    "losing": 1
+   }
+  },
+  {
+   "id": "step-in-front",
+   "alone": {
+    "place": [
+     12,
+     12
+    ],
+    "pnl": -62.76,
+    "give": 4.83,
+    "behind": [
+     533.06,
+     15.76
+    ],
+    "sd": 55.08,
+    "drawdown": 98.79,
+    "held": 30.7,
+    "lots": 69874,
+    "perLot": -0.09,
+    "losing": 0.878
+   },
+   "together": {
+    "place": [
+     13,
+     13
+    ],
+    "pnl": -254.05,
+    "give": 6.11,
+    "behind": [
+     753.46,
+     19.59
+    ],
+    "sd": 69.72,
+    "drawdown": 267.77,
+    "held": 28.3,
+    "lots": 102068,
+    "perLot": -0.25,
+    "losing": 1
+   }
+  },
+  {
+   "id": "micro-price",
+   "alone": {
+    "place": [
+     5,
+     7
+    ],
+    "pnl": 93.17,
+    "give": 1.99,
+    "behind": [
+     377.13,
+     11.73
+    ],
+    "sd": 22.75,
+    "drawdown": 14.69,
+    "held": 4.9,
+    "lots": 63056,
+    "perLot": 0.15,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     8,
+     8
+    ],
+    "pnl": -9.73,
+    "give": 1.06,
+    "behind": [
+     509.14,
+     11.06
+    ],
+    "sd": 12.08,
+    "drawdown": 19.25,
+    "held": 2.8,
+    "lots": 17672,
+    "perLot": -0.06,
+    "losing": 0.782
+   }
+  },
+  {
+   "id": "momentum",
+   "alone": {
+    "place": [
+     3,
+     3
+    ],
+    "pnl": 293.22,
+    "give": 4.46,
+    "behind": [
+     177.08,
+     4.27
+    ],
+    "sd": 50.91,
+    "drawdown": 16.61,
+    "held": 9.6,
+    "lots": 9636,
+    "perLot": 3.04,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     3,
+     3
+    ],
+    "pnl": 358.06,
+    "give": 4.79,
+    "behind": [
+     141.35,
+     3.24
+    ],
+    "sd": 54.68,
+    "drawdown": 12.43,
+    "held": 8.8,
+    "lots": 7225,
+    "perLot": 4.96,
+    "losing": 0
+   }
+  },
+  {
+   "id": "mean-reversion",
+   "alone": {
+    "place": [
+     9,
+     9
+    ],
+    "pnl": 10.9,
+    "give": 1.07,
+    "behind": [
+     459.4,
+     9.59
+    ],
+    "sd": 12.25,
+    "drawdown": 9.89,
+    "held": 2.2,
+    "lots": 1671,
+    "perLot": 0.65,
+    "losing": 0.18
+   },
+   "together": {
+    "place": [
+     4,
+     4
+    ],
+    "pnl": 4.84,
+    "give": 0.94,
+    "behind": [
+     494.58,
+     9.96
+    ],
+    "sd": 10.68,
+    "drawdown": 10.34,
+    "held": 1.9,
+    "lots": 1305,
+    "perLot": 0.37,
+    "losing": 0.3
+   }
+  },
+  {
+   "id": "order-flow",
+   "alone": {
+    "place": [
+     2,
+     2
+    ],
+    "pnl": 447.03,
+    "give": 5.56,
+    "behind": [
+     23.27,
+     3.63
+    ],
+    "sd": 63.45,
+    "drawdown": 7.51,
+    "held": 8.8,
+    "lots": 5225,
+    "perLot": 8.56,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     1,
+     1
+    ],
+    "pnl": 499.41,
+    "give": 5.76,
+    "behind": null,
+    "sd": 65.7,
+    "drawdown": 4.69,
+    "held": 10.8,
+    "lots": 6958,
+    "perLot": 7.18,
+    "losing": 0
+   }
+  },
+  {
+   "id": "follow",
+   "alone": {
+    "place": [
+     1,
+     1
+    ],
+    "pnl": 470.3,
+    "give": 5.48,
+    "behind": null,
+    "sd": 62.54,
+    "drawdown": 13.3,
+    "held": 59,
+    "lots": 3052,
+    "perLot": 15.41,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     2,
+     2
+    ],
+    "pnl": 483.45,
+    "give": 5.64,
+    "behind": [
+     15.96,
+     3.13
+    ],
+    "sd": 64.31,
+    "drawdown": 11.9,
+    "held": 58.9,
+    "lots": 7774,
+    "perLot": 6.22,
+    "losing": 0
+   }
+  },
+  {
+   "id": "brake",
+   "alone": {
+    "place": [
+     4,
+     4
+    ],
+    "pnl": 153.92,
+    "give": 1.22,
+    "behind": [
+     316.39,
+     9.52
+    ],
+    "sd": 13.88,
+    "drawdown": 6.91,
+    "held": 5.6,
+    "lots": 29031,
+    "perLot": 0.53,
+    "losing": 0
+   },
+   "together": {
+    "place": [
+     5,
+     7
+    ],
+    "pnl": 0,
+    "give": 0.86,
+    "behind": [
+     499.41,
+     9.96
+    ],
+    "sd": 9.79,
+    "drawdown": 11.25,
+    "held": 5.1,
+    "lots": 2029,
+    "perLot": 0,
+    "losing": 0.51
+   }
+  }
+ ]
+}
