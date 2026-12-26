@@ -566,7 +566,7 @@ body.in-round #toasts { top: 96px; }
   .league table { font-size: 0.85rem; }
   .league th, .league td { padding-right: 6px; white-space: normal; }
   .league button.open { text-align: left; }
-  .league td:first-child, .league .money { white-space: nowrap; }
+  .league td:first-child, .league td:last-child, .league .money { white-space: nowrap; }
   .league .give { display: block; }
   .league td:last-child, .league th:last-child { padding-right: 0; }
 }

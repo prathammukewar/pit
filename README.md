@@ -33,6 +33,92 @@ somebody your score to beat. If you'd rather look around first:
    you believe it: starting from seed 7, its eight seasons run from up $1,152
    to down $605.
 
+## The bot league
+
+I wrote fourteen well-known strategies as ordinary bots and played all of
+them on the same 500 markets, twice. First each one gets the floor to itself
+with the house desks. Then all fourteen play on one floor at once. The
+[page](https://prathammukewar.github.io/pit/#league) has the full table, and
+clicking a name opens that bot's code in the bot lab.
+
+| bot | place alone | p&l alone | place together | p&l together |
+|-----|-------------|-----------|----------------|--------------|
+| follow the alarm | 1 | $470.30 ± 5.48 | 2 | $483.45 ± 5.64 |
+| order flow | 2 | $447.03 ± 5.56 | 1 | $499.41 ± 5.76 |
+| momentum | 3 | $293.22 ± 4.46 | 3 | $358.06 ± 4.79 |
+| quote until the alarm | 4 | $153.92 ± 1.22 | 5 to 7 | $0.00 ± 0.86 |
+| GLFT | 5 to 6 | $95.24 ± 1.58 | 10 | -$52.25 ± 1.10 |
+| micro-price | 5 to 7 | $93.17 ± 1.99 | 8 | -$9.73 ± 1.06 |
+| inventory skew | 6 to 7 | $92.93 ± 1.46 | 9 | -$43.37 ± 0.97 |
+| Avellaneda-Stoikov | 8 | $85.19 ± 1.92 | 11 | -$75.19 ± 1.42 |
+| mean reversion | 9 | $10.90 ± 1.07 | 4 | $4.84 ± 0.94 |
+| fixed spread | 10 to 11 | $4.73 ± 3.41 | 5 to 7 | $0.36 ± 0.28 |
+| do nothing | 10 to 11 | $0.00 | 5 to 7 | $0.00 |
+| step in front | 12 | -$62.76 ± 4.83 | 13 | -$254.05 ± 6.11 |
+| join the touch | 13 | -$162.56 ± 5.47 | 14 | -$271.13 ± 6.24 |
+| coin flip | 14 | -$194.14 ± 4.69 | 12 | -$100.81 ± 4.84 |
+
+A season is 100,000 ticks. A place like "5 to 7" is a tie: the data can't
+put those bots in order.
+
+### What surprised me
+
+The winner changes. By itself, the bot that copies whoever set off the
+detector makes the most. On a crowded floor plain order flow beats it, and all
+it does is keep a running average of who's buying.
+
+All four textbook market makers make about $90 alone and lose money together,
+which puts them behind the bot that never trades. They're all fighting over
+the same spread, so it shrinks until it no longer pays for getting picked off.
+
+The math barely mattered. GLFT is a proper solution to the inventory problem,
+and it beats "slide your quotes a tenth of a tick per lot" by $2 a season.
+Avellaneda-Stoikov loses to that one line by $8.
+
+Mean reversion comes fourth in the crowd by almost never trading. Every
+setting that traded often lost, so the tuner picked one that waits for the
+price to jump 20 ticks.
+
+### How it's kept honest
+
+The seeds are the hard part. The code is public and a seed decides
+everything, so any list I picked by hand could have been picked to flatter
+somebody. Instead I committed the bots first, and the markets come from a
+[drand](https://drand.love) round published two minutes after that commit.
+Nobody can predict drand, including me. The round and the commit are in
+[draw.json](league/draw.json).
+
+The bots were tuned on forty practice markets the league never uses, by the
+same rule for each. They all trade 10 lots at a time and stop at 60. Every bot
+plays the same seeds, so they're compared by the difference on each one, and a
+gap only counts if it clears a bar set for all 182 comparisons at once. The
+places come from Mogstad, Romano, Shaikh and Wilhelm,
+[Inference for Ranks](https://doi.org/10.1093/restud/rdad006) (2024). All
+15,000 results are in [seasons.csv](league/seasons.csv).
+
+```
+npm run league    # plays it all again, about 25 minutes on four cores
+npm test          # plays one of the 500 markets again and compares to the cent
+```
+
+### Where it's weak
+
+The winners win because of how this market is built. One informed trader
+causes most of the big moves and leaves a trail, and the top three bots are
+three ways of reading it. Take the informed trader out and they make nothing.
+Real order flow is a lot harder to read than this.
+
+You also have to trust the date on my commit, since I pushed it after the
+draw. If you don't, commit anything, run `npm run draw`, and play the league
+on 500 markets of your own.
+
+There are no fees. A fee of a third of a cent a lot would wipe out all four
+textbook market makers even alone, and the top three would hardly notice. The
+bots were tuned playing alone, so some of them might do better in the crowd
+with other settings. And fixed spread was capped at 5 ticks from the mid,
+because its best setting kept being "further away", until it only traded in a
+crash.
+
 ## The mm-wary challenge
 
 mm-wary is the smartest desk on the floor. It earns the spread from the crowd,
