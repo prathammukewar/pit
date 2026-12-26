@@ -7,7 +7,7 @@
 // stays at HORIZON. the market's own numbers come from league/measure.mjs.
 const CAP = 60;
 const SIZE = 10;
-const GAMMA = 0.04; // risk aversion
+const GAMMA = 0.03; // risk aversion
 const HORIZON = 100; // ticks
 const VARIANCE = 0.21; // of the mid, per tick
 const K = 1.48; // how fast fills dry up as a quote moves away

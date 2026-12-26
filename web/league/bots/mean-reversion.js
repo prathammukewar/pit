@@ -4,7 +4,7 @@
 const CAP = 60;
 const SIZE = 10;
 const WINDOW = 50; // ticks in the average
-const ENTER = 8; // ticks away from it before betting
+const ENTER = 20; // ticks away from it before betting
 if (!view.bid || !view.ask) return; // halted, or just reopened
 
 state.average = state.average ?? view.mid;

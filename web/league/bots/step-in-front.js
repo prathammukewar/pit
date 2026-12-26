@@ -2,7 +2,7 @@
 // line. when it isn't, join the queue like a normal person.
 const CAP = 60;
 const SIZE = 10;
-const GAP = 3; // how wide the spread has to be before stepping in
+const GAP = 9; // how wide the spread has to be before stepping in
 if (!view.bid || !view.ask) return; // halted, or just reopened
 
 // the best price that isn't ours, or we'd spend the day outbidding ourselves

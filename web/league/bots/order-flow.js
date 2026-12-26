@@ -4,8 +4,8 @@
 // this uses trades alone, which is the coarser half of what they measure.
 const CAP = 60;
 const SIZE = 10;
-const SPEED = 0.015; // how fast the average forgets
-const ENTER = 2.5; // lots a tick, one way, that count as a crowd
+const SPEED = 0.008; // how fast the average forgets
+const ENTER = 2; // lots a tick, one way, that count as a crowd
 
 // a running average of lots bought minus lots sold per tick, without counting
 // our own orders as evidence
@@ -20,9 +20,12 @@ if (state.flow > ENTER) state.want = CAP;
 else if (state.flow < -ENTER) state.want = -CAP;
 else if (Math.abs(state.flow) < ENTER / 3) state.want = 0;
 
-// trade toward the position we want, 10 lots a tick
-const gap = state.want - view.position;
+// trade toward the position we want, 10 lots a tick. counting our own fills
+// beats reading view.position, which runs late when there's latency
+state.held = state.held ?? 0;
+const gap = state.want - state.held;
 if (gap !== 0) {
   const got = api.market(gap > 0 ? 'buy' : 'sell', Math.min(Math.abs(gap), SIZE));
   state.sent = gap > 0 ? got : -got;
+  state.held += state.sent;
 }

@@ -2,7 +2,7 @@
 // the control group for every other market maker here.
 const CAP = 60;
 const SIZE = 10;
-const HALF = 4; // ticks from the mid to each quote
+const HALF = 20; // ticks from the mid to each quote
 if (!view.bid || !view.ask) return; // halted, or just reopened
 
 const bid = Math.min(Math.floor(view.mid - HALF), view.ask - 1);

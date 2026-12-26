@@ -4,7 +4,7 @@
 // bell, which is much closer to what this floor is.
 const CAP = 60;
 const SIZE = 10;
-const GAMMA = 1; // risk aversion
+const GAMMA = 0.9; // risk aversion
 const VARIANCE = 0.21; // of the mid, per tick. league/measure.mjs has the
 const A = 0.29; //        three market numbers: fills per tick at the mid,
 const K = 1.48; //        and how fast they dry up as a quote moves away

@@ -4,8 +4,8 @@
 // and improves on.
 const CAP = 60;
 const SIZE = 10;
-const HALF = 0.5; // ticks from the center to each quote
-const SKEW = 0.12; // ticks of slide per lot held
+const HALF = 0.7; // ticks from the center to each quote
+const SKEW = 0.09; // ticks of slide per lot held
 if (!view.bid || !view.ask) return; // halted, or just reopened
 
 // our own orders say nothing about where the price is going
