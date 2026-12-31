@@ -170,11 +170,29 @@ summary:focus-visible,
 /* Fingers are wider than mouse pointers. */
 @media (pointer: coarse) {
   #ladder .cell { min-height: 2em; padding-top: 4px; }
-  button { padding: 9px 13px; }
+  button { padding: 9px 13px; min-height: 44px; }
+  /* phones zoom the whole page in on anything smaller than 16px */
+  input, select, textarea#bot-code { font-size: 16px; }
+  input:not([type="checkbox"]), select { min-height: 44px; }
+  .controls .source { padding-block: 10px; }
+  summary { padding-block: 10px; }
+  h2 button.mini { min-height: 36px; }
+  button.help { position: relative; min-height: 0; }
+  button.help::after { content: ""; position: absolute; inset: -12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .toast, #tip { transition: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition: height 0.2s ease-out, content-visibility 0.2s allow-discrete;
+  }
+  details[open]::details-content { height: auto; }
 }
 
 main {
@@ -347,6 +365,12 @@ h2 button.mini {
   #desks th, #desks td { padding-inline: 4px; }
   #desks td { white-space: nowrap; }
 }
+@media (max-width: 360px) {
+  #desks { font-size: 0.8rem; }
+  #desks th, #desks td { padding-inline: 2px; }
+  #desks td:first-child { white-space: normal; }
+  #desks th:last-child { width: auto; }
+}
 
 /* user panel */
 
@@ -407,6 +431,9 @@ h2 button.mini {
 #tip.show { opacity: 1; }
 
 .notice { margin: 20px 0; color: var(--muted); }
+#app[hidden] { display: none; }
+.starting .bot-lab, .starting .about, .starting footer { display: none; }
+#pause { min-width: 5.4em; } /* resume is the longer word */
 
 #toasts {
   position: fixed;
@@ -432,6 +459,7 @@ h2 button.mini {
   transition: opacity 0.25s;
 }
 .toast.show { opacity: 1; }
+.toast.keep { pointer-events: auto; user-select: all; overflow-wrap: anywhere; }
 
 /* the sixty-second round */
 
@@ -449,6 +477,22 @@ h2 button.mini {
 #round-bar { height: 100%; width: 0; background: var(--you); }
 #round-score { font-family: var(--mono); font-size: 1.35rem; margin-right: 6px; }
 body.in-round #toasts { top: 96px; }
+/* On a phone the round sits at the bottom, under the thumbs. */
+@media (max-width: 720px) and (pointer: coarse) {
+  #round.live {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    margin: 0;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-radius: 10px 10px 0 0;
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
+  }
+  #round.live .keys { width: 100%; margin: 0; }
+  #round.live .keys button { flex: 1; min-height: 48px; }
+  body.in-round { padding-bottom: 150px; }
+  body.in-round #toasts { top: 12px; }
+}
 
 /* tour */
 
@@ -561,8 +605,11 @@ body.in-round #toasts { top: 96px; }
 @media (max-width: 900px) {
   .league .idea { display: none; }
 }
-@media (max-width: 640px) {
-  .league .plot, .league .wide { display: none; }
+@media (max-width: 820px) {
+  .league .plot { display: none; } /* the same number as the column before it */
+}
+@media (max-width: 720px) {
+  .league .wide { display: none; }
   .league table { font-size: 0.85rem; }
   .league th, .league td { padding-right: 6px; white-space: normal; }
   .league button.open { text-align: left; }

@@ -8,3 +8,13 @@ try {
 } catch {
   // no storage, no preferences
 }
+
+// What sits under the market waits for the market, or it would get pushed
+// down the page when the engine arrives. main.js takes this off.
+document.documentElement.classList.add('starting');
+setTimeout(() => {
+  const root = document.documentElement;
+  if (!root.classList.contains('starting')) return;
+  root.classList.remove('starting');
+  document.getElementById('loading').textContent = 'Still loading. If nothing shows up soon, reload the page.';
+}, 12000);

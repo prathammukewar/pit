@@ -112,7 +112,9 @@ export class Round {
     this.prevPnl = this.base[3];
     this.live = true;
     this.show('live');
-    $('round').scrollIntoView({ block: 'start' });
+    // on a phone the round is pinned to the bottom, so bring the chart up instead
+    const pinned = getComputedStyle($('round')).position === 'fixed';
+    (pinned ? $('chart').closest('.panel') : $('round')).scrollIntoView({ block: 'start' });
     $('round-buy').focus({ preventScroll: true });
     this.draw(this.base);
   }
@@ -240,7 +242,7 @@ export class Round {
       `Same market, your turn: ${this.link()}`;
     navigator.clipboard.writeText(text).then(
       () => this.hooks.notify('copied. paste it to whoever you want to beat.'),
-      () => this.hooks.notify(`copy this by hand: ${this.link()}`),
+      () => this.hooks.notify(`copy this by hand: ${this.link()}`, 20000, true),
     );
   }
 }

@@ -68,10 +68,10 @@ function tipOnce(key, text) {
   notify(text, 7000);
 }
 
-function notify(text, ttl = 3500) {
+function notify(text, ttl = 3500, keep = false) {
   const box = $('toasts');
   const toast = document.createElement('div');
-  toast.className = 'toast';
+  toast.className = keep ? 'toast keep' : 'toast';
   toast.textContent = text;
   box.append(toast);
   requestAnimationFrame(() => toast.classList.add('show'));
@@ -433,7 +433,8 @@ function wire() {
     const panel = $('settings');
     panel.hidden = !panel.hidden;
     $('settings-toggle').setAttribute('aria-expanded', String(!panel.hidden));
-    if (!panel.hidden) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!panel.hidden) panel.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
   });
   $('tour').addEventListener('click', () => tour.start());
   $('view-toggle').addEventListener('click', () => {
@@ -450,7 +451,7 @@ function wire() {
     const url = `${location.origin}${location.pathname}#${seed}`;
     navigator.clipboard.writeText(url).then(
       () => notify('link copied. same seed, same market.'),
-      () => notify(`copy this by hand: ${url}`),
+      () => notify(`copy this by hand: ${url}`, 20000, true),
     );
   });
   document.addEventListener('keydown', (e) => {
@@ -546,6 +547,7 @@ init()
     engine = exports;
     $('loading').hidden = true;
     $('app').hidden = false;
+    document.documentElement.classList.remove('starting');
     wire();
     round.wire();
     installTooltips();
@@ -560,8 +562,10 @@ init()
     league.load().catch(() => {}); // the floor works fine without it
   })
   .catch((err) => {
-    $('loading').textContent =
-      'The engine failed to load. If you are running from a clone, build it first: ' +
-      'wasm-pack build wasm --target web --release --out-dir ../web/pkg';
+    document.documentElement.classList.remove('starting');
+    $('loading').textContent = ['localhost', '127.0.0.1'].includes(location.hostname)
+      ? 'The engine failed to load. If you are running from a clone, build it first: ' +
+        'wasm-pack build wasm --target web --release --out-dir ../web/pkg'
+      : 'The market did not load. Check your connection and reload the page. If it keeps happening, try a newer browser.';
     console.error(err);
   });

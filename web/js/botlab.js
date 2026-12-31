@@ -564,15 +564,16 @@ function copyButton(text) {
   const b = document.createElement('button');
   b.textContent = 'copy result';
   b.dataset.tip = 'Copy this report as text, with a link that carries your bot and seed, for pasting anywhere.';
+  let timer = 0;
+  const say = (words, ms) => {
+    b.textContent = words;
+    clearTimeout(timer);
+    timer = setTimeout(() => (b.textContent = 'copy result'), ms);
+  };
   b.addEventListener('click', () => {
     navigator.clipboard.writeText(text).then(
-      () => {
-        b.textContent = 'copied';
-        setTimeout(() => (b.textContent = 'copy result'), 2000);
-      },
-      () => {
-        b.textContent = 'clipboard blocked';
-      },
+      () => say('copied', 2500),
+      () => say('copying is blocked here', 4000),
     );
   });
   return b;
